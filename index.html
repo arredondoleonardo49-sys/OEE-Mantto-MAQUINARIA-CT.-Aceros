@@ -5169,8 +5169,30 @@ try{
   if(fix) localStorage.setItem(SK_OUTBOX,JSON.stringify(_outbox));
 }catch(e){}
 let _outboxBusy=false;
-function outboxSave(){ try{ localStorage.setItem(SK_OUTBOX,JSON.stringify(_outbox)); }catch(e){ /* sin espacio: no bloquea el guardado normal */ } try{ updateCloudBadge(); }catch(e){} }
+let _badgeTimer=null;
+function outboxSave(){
+  try{ localStorage.setItem(SK_OUTBOX,JSON.stringify(_outbox)); }catch(e){ /* sin espacio: no bloquea el guardado normal */ }
+  try{ updateCloudBadge(); }catch(e){}
+  // Lo recién enviado no se anuncia; si a los 15 s sigue sin confirmarse, el indicador lo muestra (se revisa cada 5 s mientras haya pendientes)
+  outboxBadgeTick();
+}
+function outboxBadgeTick(){
+  if(_badgeTimer || !outboxCount()) return;
+  _badgeTimer=setTimeout(()=>{ _badgeTimer=null; try{ updateCloudBadge(); }catch(e){} outboxBadgeTick(); },5000);
+}
 function outboxCount(){ return Object.keys(_outbox).length; }
+function outboxEdad(e){ return Date.now()-(parseInt(String(e&&e.ts))||0); }
+// Pendientes que vale la pena avisar: ya fallaron o llevan más de 15 s sin confirmarse (no los que van en camino)
+function outboxCountAviso(){ return Object.values(_outbox).filter(e=>e&&(e.lastErr||(e.srvErr||0)>0||outboxEdad(e)>15000)).length; }
+// Tras una falla se reintenta pronto, sin esperar al ciclo de cada minuto: 8 s, 16 s, 32 s y luego cada minuto, con
+// un poco de azar para que los equipos de la planta no le caigan al Sheet al mismo tiempo.
+let _outboxTimer=null, _outboxFallos=0;
+function outboxProgramar(){
+  if(_outboxTimer || !Object.values(_outbox).some(e=>e&&(e.srvErr||0)<=5)) return;
+  const ms=Math.min(60000,8000*Math.pow(2,_outboxFallos))+Math.round(Math.random()*3000);
+  _outboxFallos=Math.min(_outboxFallos+1,3);
+  _outboxTimer=setTimeout(()=>{ _outboxTimer=null; outboxRetry(); },ms);
+}
 function outboxFailedCount(){ return Object.values(_outbox).filter(e=>(e.srvErr||0)>5).length; }
 function outboxAdd(action,sheet,id,record){
   if(id===undefined||id===null||id==='') return null;
@@ -5194,11 +5216,17 @@ function outboxRetry(){
   const watchdog=setTimeout(()=>{ _outboxBusy=false; },keys.length*32000+10000);
   const next=()=>{
     const k=keys.shift();
-    if(!k){ clearTimeout(watchdog); _outboxBusy=false; return; }
+    if(!k){
+      clearTimeout(watchdog); _outboxBusy=false;
+      if(outboxCount()) outboxProgramar(); else _outboxFallos=0;   // lo que quedó se reintenta pronto
+      return;
+    }
     const e=_outbox[k]; if(!e){ next(); return; }
     // Un registro que el servidor rechazó varias veces NO se descarta (sería perder datos): se conserva y se
     // reintenta cada 10 min mientras alguien corrige la causa (p. ej. Apps Script desactualizado).
     if((e.srvErr||0)>5 && Date.now()-(e.lastTry||0)<600000){ next(); return; }
+    // Recién enviado y sin falla: va en camino (su propia respuesta lo confirma); no se manda dos veces
+    if(!e.lastErr && !e.lastTry && outboxEdad(e)<15000){ next(); return; }
     e.lastTry=Date.now();
     const ts=e.ts;
     // Los reintentos van con ifNewer: el script no pisa una versión MÁS NUEVA que ya esté en la hoja
@@ -5206,7 +5234,8 @@ function outboxRetry(){
       ? {action:'delete',sheet:e.sheet,id:e.id}
       : {action:'upsert',sheet:e.sheet,data:JSON.stringify(e.record),ifNewer:'1'};
     // Si un registro no recibe respuesta, a los 30 s se pasa al siguiente: uno atorado ya no detiene a los demás.
-    let paso=false; const sigue=()=>{ if(paso) return; paso=true; clearTimeout(tope); next(); }, tope=setTimeout(sigue,30000);
+    let paso=false; const sigue=()=>{ if(paso) return; paso=true; clearTimeout(tope); next(); };
+    const tope=setTimeout(()=>{ const cur=_outbox[k]; if(cur&&cur.ts===ts&&!cur.lastErr){ cur.lastErr='Sin respuesta del Sheet'; outboxSave(); } sigue(); },30000);
     gasRequest(params,
       ()=>{ const cur=_outbox[k]; if(cur&&cur.ts===ts){ delete _outbox[k]; outboxSave(); } sigue(); },
       (err)=>{
@@ -5220,6 +5249,11 @@ function outboxRetry(){
 }
 setInterval(outboxRetry,60000);
 window.addEventListener('online',()=>{ setTimeout(outboxRetry,500); });
+// Al volver a la pestaña o a la ventana, lo pendiente se manda de inmediato (no espera al ciclo de cada minuto)
+let _outboxVuelta=0;
+function outboxAlVolver(){ if(!outboxCount() || Date.now()-_outboxVuelta<5000) return; _outboxVuelta=Date.now(); setTimeout(outboxRetry,1200); }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) outboxAlVolver(); });
+window.addEventListener('focus',outboxAlVolver);
 const GAS_GET_MAX=8000;   // dirección más larga que se manda por GET (JSONP); lo demás va por POST (doPost del Apps Script)
 // Respuesta del Apps Script (por JSONP o por POST)
 function gasAtender(data,onSuccess,onError){
@@ -5235,16 +5269,34 @@ function gasAtender(data,onSuccess,onError){
 // doPost, la respuesta no es JSON y cuenta como «sin red»: el registro sigue en la cola, como antes.
 function gasPost(p,params,onSuccess,onError){
   const body=JSON.stringify(p), opt={method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body};
-  if((_unloading || document.visibilityState==='hidden') && GAS_WRITE_ACTIONS.indexOf(params.action)!==-1){
+  const esc=GAS_WRITE_ACTIONS.indexOf(params.action)!==-1;
+  if(_unloading && esc){
     try{ fetch(getGasUrl(),{...opt,mode:'no-cors',keepalive:body.length<60000}).catch(()=>{}); return; }catch(e){ /* sigue con el método normal */ }
   }
+  // Pestaña oculta: keepalive (se termina de enviar aunque la página se cierre) y SÍ se lee la respuesta (ver gasRequest)
+  const ka=esc && document.visibilityState==='hidden' && body.length<60000;
   let fin=false; const tope=setTimeout(()=>{ if(fin) return; fin=true; if(onError) onError('Network error'); },45000);
-  fetch(getGasUrl(),opt).then(r=>r.text()).then(t=>{
+  fetch(getGasUrl(),ka?{...opt,keepalive:true}:opt).then(r=>r.text()).then(t=>{
     if(fin) return; let data; try{ data=JSON.parse(t); }catch(e){ data=null; }
     fin=true; clearTimeout(tope);
     if(!data||typeof data!=='object'){ if(onError) onError('Network error'); return; }
     gasAtender(data,onSuccess,onError);
   }).catch(()=>{ if(fin) return; fin=true; clearTimeout(tope); if(onError) onError('Network error'); });
+}
+// La misma petición JSONP pero con fetch + keepalive: la respuesta llega como texto «cb_…({…})» y se lee aquí.
+// Devuelve false si el navegador no la pudo lanzar (entonces se usa la etiqueta <script> de siempre).
+function gasFetchJsonp(url,onSuccess,onError){
+  let pr; try{ pr=fetch(url,{keepalive:true,credentials:'omit'}); }catch(e){ return false; }
+  let fin=false; const falla=()=>{ if(fin) return; fin=true; clearTimeout(tope); if(onError) onError('Network error'); };
+  const tope=setTimeout(falla,45000);
+  pr.then(r=>r.text()).then(t=>{
+    if(fin) return;
+    const m=String(t).match(/^\s*[A-Za-z0-9_$.]+\(([\s\S]*)\)\s*;?\s*$/);
+    let data=null; try{ data=m?JSON.parse(m[1]):null; }catch(e){ data=null; }
+    if(!data||typeof data!=='object'){ falla(); return; }
+    fin=true; clearTimeout(tope); gasAtender(data,onSuccess,onError);
+  }).catch(falla);
+  return true;
 }
 function gasRequest(params,onSuccess,onError){
   // El nombre del callback debe ser único incluso si dos peticiones se
@@ -5259,12 +5311,17 @@ function gasRequest(params,onSuccess,onError){
   // Un registro grande (p. ej. un programa de GW2 con muchos cortes) se quedaba para siempre «en espera de red»:
   // ahora va por POST, sin ese límite.
   if(url.length>GAS_GET_MAX){ gasPost(p,params,onSuccess,onError); return; }
-  // Si la página se está cerrando, recargando u ocultando, una etiqueta <script> se CANCELA a medio
-  // enviar y la escritura se perdía en la nube. fetch con keepalive sí termina de enviarse. No hay
-  // respuesta que esperar: el registro sigue en la cola de envío y se confirma al volver a abrir.
-  if((_unloading || document.visibilityState==='hidden') && GAS_WRITE_ACTIONS.indexOf(params.action)!==-1){
+  // Si la página se está cerrando o recargando, una etiqueta <script> se CANCELA a medio enviar y la
+  // escritura se perdía en la nube. fetch con keepalive sí termina de enviarse. No hay respuesta que
+  // esperar: el registro sigue en la cola de envío y se confirma al volver a abrir.
+  const esc=GAS_WRITE_ACTIONS.indexOf(params.action)!==-1;
+  if(_unloading && esc){
     try{ fetch(url,{mode:'no-cors',keepalive:true,credentials:'omit'}).catch(()=>{}); return; }catch(e){ /* sigue con el método normal */ }
   }
+  // Pestaña oculta (otra ventana encima, minimizada…): también con keepalive, pero leyendo la respuesta. Antes se
+  // mandaba «a ciegas» y nunca se confirmaba: el registro se quedaba «en espera de red» hasta volver a la pestaña
+  // y había que tocar «Reintentar» (Leonardo, 2026-11-26).
+  if(esc && document.visibilityState==='hidden' && gasFetchJsonp(url,onSuccess,onError)) return;
   window[cbName]=function(data){delete window[cbName];if(script.parentNode)script.parentNode.removeChild(script); gasAtender(data,onSuccess,onError); };
   const script=document.createElement('script');script.src=url;
   script.onerror=()=>{delete window[cbName];if(onError)onError('Network error');};
@@ -5291,12 +5348,16 @@ function cloudUpsertRow(sheet,record,onDone){
   const send=(rec,hh,cb)=>{
     q.busy=true; let done=false;
     const fin=()=>{ if(done) return; done=true; clearTimeout(wd); q.busy=false; if(q.next){ const n=q.next; q.next=null; send(n.rec,n.h,n.cb); } };
-    const wd=setTimeout(()=>{ if(!done&&cb) try{ cb(false,'Sin respuesta del Sheet'); }catch(e){} fin(); },25000);
+    const wd=setTimeout(()=>{
+      const en=hh&&_outbox[hh.key]; if(en&&en.ts===hh.ts&&!en.lastErr){ en.lastErr='Sin respuesta del Sheet'; outboxSave(); }
+      outboxProgramar();
+      if(!done&&cb) try{ cb(false,'Sin respuesta del Sheet'); }catch(e){} fin(); },25000);
     gasRequest({action:'upsert',sheet,data:JSON.stringify(rec)},
       ()=>{ outboxDone(hh); showCloudStatus('✓ Guardado en nube','ok'); if(cb&&!done) try{ cb(true); }catch(e){} fin(); },
-      (err)=>{ showCloudStatus('⚠ '+err,'err'); const en=hh&&_outbox[hh.key]; if(en&&en.ts===hh.ts){ en.lastErr=String(err).slice(0,200); if(String(err)!=='Network error') en.srvErr=(en.srvErr||0)+1; outboxSave(); } if(cb&&!done) try{ cb(false,String(err)); }catch(e){} fin(); });
+      (err)=>{ showCloudStatus('⚠ '+err,'err'); const en=hh&&_outbox[hh.key]; if(en&&en.ts===hh.ts){ en.lastErr=String(err).slice(0,200); if(String(err)!=='Network error') en.srvErr=(en.srvErr||0)+1; outboxSave(); } outboxProgramar(); if(cb&&!done) try{ cb(false,String(err)); }catch(e){} fin(); });
   };
-  if(q.busy && !(_unloading || document.visibilityState==='hidden')){ q.next={rec:record,h,cb:onDone}; return; }
+  // Con la pestaña oculta ya se espera la respuesta (ver gasRequest), así que también se respeta el turno; solo al cerrar se manda directo
+  if(q.busy && !_unloading){ q.next={rec:record,h,cb:onDone}; return; }
   send(record,h,onDone);
 }
 // Borra la fila con este "id" también en la nube — sin esto, la
@@ -5306,7 +5367,7 @@ function cloudDeleteRow(sheet,id){
   const h=outboxAdd('delete',sheet,id,null);
   gasRequest({action:'delete',sheet,id},
     ()=>{ outboxDone(h); showCloudStatus('✓ Eliminado en la nube','ok'); },
-    (err)=>showCloudStatus('⚠ '+err,'err'));
+    (err)=>{ showCloudStatus('⚠ '+err,'err'); const en=h&&_outbox[h.key]; if(en&&en.ts===h.ts){ en.lastErr=String(err).slice(0,200); outboxSave(); } outboxProgramar(); });
 }
 function cloudWriteAll(sheet,records){
   gasRequest({action:'writeAll',sheet,data:JSON.stringify(records)},
@@ -5387,7 +5448,7 @@ function renderSyncPanel(){
   const d=document.getElementById('sync-panel'); if(!d) return;
   const keep=document.getElementById('sync-panel-msg')?.textContent||'', keepCol=document.getElementById('sync-panel-msg')?.style.color||'';
   const items=Object.values(_outbox);
-  const rows=items.map(e=>{ const rec=e.record||{}; const desc=rec.maquina||rec.machine||rec.ct||''; return `<tr><td style="padding:4px 8px">${escH(e.sheet)}</td><td style="padding:4px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px">${escH(String(e.id).slice(0,38))}</td><td style="padding:4px 8px">${escH(desc)} ${escH(rec.fecha||'')}</td><td style="padding:4px 8px;color:${(e.srvErr||0)>0?'#f06060':'var(--amber)'}">${(e.srvErr||0)>0?escH(e.lastErr||'rechazado por el servidor')+' (×'+e.srvErr+')':'en espera de red'}</td></tr>`; }).join('');
+  const rows=items.map(e=>{ const rec=e.record||{}; const desc=rec.maquina||rec.machine||rec.ct||''; return `<tr><td style="padding:4px 8px">${escH(e.sheet)}</td><td style="padding:4px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px">${escH(String(e.id).slice(0,38))}</td><td style="padding:4px 8px">${escH(desc)} ${escH(rec.fecha||'')}</td><td style="padding:4px 8px;color:${(e.srvErr||0)>0?'#f06060':'var(--amber)'}">${(e.srvErr||0)>0?escH(e.lastErr||'rechazado por el servidor')+' (×'+e.srvErr+')':(e.lastErr?(e.lastErr==='Network error'?'sin red':escH(e.lastErr))+' · se reintenta solo':'enviando…')}</td></tr>`; }).join('');
   const bs="font-size:12px;padding:7px 12px;border:1px solid var(--border);background:var(--bg3);color:var(--text);border-radius:var(--radius);cursor:pointer;font-family:'IBM Plex Sans',sans-serif";
   d.innerHTML=`<div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);max-width:760px;width:100%;max-height:88vh;overflow:auto;padding:18px 20px">
     <div style="display:flex;align-items:center;margin-bottom:8px"><b style="font-size:15px">Sincronización con el Sheet</b><button onclick="closeSyncPanel()" style="margin-left:auto;background:transparent;border:none;color:var(--text3);font-size:20px;cursor:pointer">×</button></div>
@@ -5450,7 +5511,8 @@ function updateCloudBadge(){
     el.innerHTML='<span style="color:var(--amber)" title="El Google Apps Script no tiene el código más reciente — vuelve a pegar/guardar el archivo Codigo_GoogleSheet.gs">⚠ Backend desactualizado</span>';
     return;
   }
-  const pend=(typeof outboxCount==='function')?outboxCount():0, fail=(typeof outboxFailedCount==='function')?outboxFailedCount():0;
+  // Solo cuenta lo que ya falló o lleva más de 15 s sin confirmarse: un guardado normal tarda 1–3 s y no debe encender el aviso
+  const pend=(typeof outboxCountAviso==='function')?outboxCountAviso():0, fail=(typeof outboxFailedCount==='function')?outboxFailedCount():0;
   if(fail>0){
     el.innerHTML=`<span style="color:var(--red)" title="La nube rechazó ${fail} registro${fail===1?'':'s'}. Siguen guardados en este equipo y se reintentan cada 10 min. Toca aquí para ver cuáles son, el motivo y reintentar ya.">⚠ ${fail} sin subir al Sheet</span>`;
     return;
@@ -5460,7 +5522,7 @@ function updateCloudBadge(){
     return;
   }
   if(pend>0){
-    el.innerHTML=`<span style="color:var(--amber)" title="Estos cambios ya están guardados en este equipo y se están enviando al Sheet. No cierres sesión hasta que desaparezca el aviso.">⏳ Subiendo ${pend} cambio${pend===1?'':'s'} al Sheet…</span>`;
+    el.innerHTML=`<span style="color:var(--amber)" title="Estos cambios ya están guardados en este equipo y se están enviando al Sheet; se reintenta solo, no hace falta tocar nada. No cierres sesión hasta que desaparezca el aviso.">⏳ Subiendo ${pend} cambio${pend===1?'':'s'} al Sheet…</span>`;
     return;
   }
   const hhmm=lastSyncTime?lastSyncTime.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}):'';
@@ -7046,11 +7108,10 @@ function dashHoraTableHtml(ct,short){
   const hhRep={}; hhCorta.forEach(x=>{ hhRep[x]=(hhRep[x]||0)+1; });
   const colCorta=i=>{ const x=hhCorta[i], st=startMin(cols[i]); if(!x) return colLabel(cols[i]); return (hhRep[x]>1&&st%60)?p2(Math.floor(st/60)%24)+':'+p2(st%60):x; };
   const COLORS=['#b48cff','#f5a623','#2ec4c4','#ff8fb1','#e0d35c'], FIXED={GW1:'#4a9eff',GW2:'#3ecf8e'};
-  // Máquinas sin captura hoy no ocupan tarjeta (se listan en una línea); si nadie ha capturado aún, se muestran todas.
   const conDatos=machineNames.filter(m=>Object.keys(dataByMachine[m]).length>0);
-  // Laser: solo tarjetas con captura (el resto en una línea). Otros centros (p. ej. Troqueles con Laser de Cama): una tarjeta por
-  // cada máquina con hora por hora habilitada, aunque aún no capture.
-  const soloConDatos=(ct==='LASER');
+  // Todos los centros (Laser igual que Troqueles): una tarjeta con su gráfica por cada máquina con hora por hora habilitada,
+  // aunque aún no capture. Antes Laser solo mostraba las que ya tenían captura y el panel se veía vacío (Leonardo, 2026-11-26).
+  const soloConDatos=false;
   const sinDatos=soloConDatos?machineNames.filter(m=>!conDatos.includes(m)):[];
   const cardNames=soloConDatos?conDatos:machineNames;
   // Avance del turno: fracción de las franjas (en minutos) que ya transcurrió; sirve para «a esta hora deberían llevar»
@@ -11156,7 +11217,7 @@ function isNewerRecord(candidate, current){
   const t=r=>r && r.updatedAt ? new Date(r.updatedAt).getTime() : (typeof r?.id==='number'?r.id:0);
   return t(candidate) >= t(current);
 }
-let _liveSyncTimer=null;
+let _liveSyncTimer=null, _liveSyncPend=false;   // _liveSyncPend: hay algo escrito esperando el guardado automático
 // Recuerda el contexto (ct/máquina/turno/fecha) de la última vez que se
 // pintó la cuadrícula de hora×hora — se usa para "vaciar" cualquier
 // captura pendiente ANTES de cambiar de máquina/turno/CT, así los datos
@@ -11290,21 +11351,31 @@ function scheduleLiveSync(){
     op: document.getElementById('reg-op')?.value||'–'
   };
   clearTimeout(_liveSyncTimer);
-  _liveSyncTimer=setTimeout(()=>liveSyncHoraAndParos(ctx), 1500);
+  _liveSyncPend=true;
+  _liveSyncTimer=setTimeout(()=>{ _liveSyncPend=false; liveSyncHoraAndParos(ctx); }, 1500);
 }
 // Si hay un guardado en espera (debounce) cuando el usuario cambia de
 // máquina/turno/CT, se ejecuta DE INMEDIATO usando el contexto anterior
 // (la máquina que se estaba llenando hasta este momento) — así no se
 // pierde lo que se acababa de escribir.
+// Si no había nada escrito en espera, solo se guarda lo que de verdad cambió: antes, cada vez que se ocultaba la
+// pestaña se volvían a mandar el hora por hora y el OEE de la máquina abierta (aunque fueran de un día anterior y
+// con el nombre de quien tenía la sesión), y se amontonaban «Subiendo cambios al Sheet» (Leonardo, 2026-11-26).
 function flushLiveSyncNow(){
   try{ flushDiaSave(); }catch(e){}
   clearTimeout(_liveSyncTimer);
+  const pend=_liveSyncPend; _liveSyncPend=false;
   if(_prevHoraContext){
-    try{ liveSyncHoraAndParos(_prevHoraContext); }
+    try{ liveSyncHoraAndParos(_prevHoraContext,!pend); }
     catch(e){ console.warn('flushLiveSyncNow falló (no crítico, no debe bloquear el cambio de máquina/turno):', e); }
   }
 }
-function liveSyncHoraAndParos(ctxOverride){
+// Firma de un registro sin la hora de guardado ni el operador: si es igual a lo ya guardado, no hay nada que mandar
+function regFirma(r){
+  if(!r) return '';
+  return JSON.stringify(Object.keys(r).filter(k=>k!=='updatedAt'&&k!=='op').sort().map(k=>{ const v=r[k]; return [k,(v&&typeof v==='object')?JSON.stringify(v):(v==null?'':String(v))]; }));
+}
+function liveSyncHoraAndParos(ctxOverride,soloSiCambio){
   const ct=ctxOverride?.ct ?? document.getElementById('reg-ct')?.value;
   const machine=ctxOverride?.machine ?? document.getElementById('reg-machine')?.value;
   const turno=ctxOverride?.turno ?? document.getElementById('reg-turno')?.value;
@@ -11341,7 +11412,7 @@ function liveSyncHoraAndParos(ctxOverride){
   if(isHoraMachine){
     // Turno sin registro local y la nube aún no responde: se espera (hasta ~20 s) para no pisar con una captura parcial
     if(!horaRecords.some(r=>r.id===getHoraStableId(ct,machine,turno,fecha)) && _pullPending[ct+'|'+fecha] && !(_unloading || document.visibilityState==='hidden')){
-      clearTimeout(_liveSyncTimer); _liveSyncTimer=setTimeout(()=>liveSyncHoraAndParos(ctxOverride),1500); return;
+      clearTimeout(_liveSyncTimer); _liveSyncPend=true; _liveSyncTimer=setTimeout(()=>{ _liveSyncPend=false; liveSyncHoraAndParos(ctxOverride,soloSiCambio); },1500); return;
     }
     const prot=protectHora(newestHoraRecord(ct,machine,turno,fecha),getHoraData(machine,turno),getHorasExtra(machine,turno),MAQUINAS_DIBUJO.includes(machine)?getDibujos():[]);
     const data=prot.data;
@@ -11369,10 +11440,12 @@ function liveSyncHoraAndParos(ctxOverride){
       updatedAt: nowIso
     };
     const hIdx=horaRecords.findIndex(r=>r.id===horaId);
-    if(hIdx>=0) horaRecords[hIdx]=horaRec; else horaRecords.push(horaRec);
-    localStorage.setItem('oee_hora_laser_v1', JSON.stringify(horaRecords));
-    const horaSheet=ctSheet(ct);
-    cloudUpsertRow(horaSheet, horaRec);
+    if(!(soloSiCambio && hIdx>=0 && regFirma(horaRecords[hIdx])===regFirma(horaRec))){
+      if(hIdx>=0) horaRecords[hIdx]=horaRec; else horaRecords.push(horaRec);
+      localStorage.setItem('oee_hora_laser_v1', JSON.stringify(horaRecords));
+      const horaSheet=ctSheet(ct);
+      cloudUpsertRow(horaSheet, horaRec);
+    }
   } else if(!isHoraMachineReal){
     // Máquinas sin hora×hora: piezas producidas/rechazadas vienen de los
     // campos manuales de "Datos de producción".
@@ -11396,9 +11469,11 @@ function liveSyncHoraAndParos(ctxOverride){
   const oeeRec={id:oeeId,ct,machine,turno,fecha,op,paros:JSON.stringify(paros),parosNoProg,
     piezasProg,piezasTotal:totalFab,piezasRechazo:totalDan,tO,disp,rend,cal,oee,cumpl,updatedAt:nowIso};
   const oIdx=records.findIndex(r=>r.id===oeeId);
-  if(oIdx>=0) records[oIdx]={...oeeRec,paros}; else records.push({...oeeRec,paros});
-  save('records');
-  cloudUpsertRow('OEE_Registros', oeeRec);
+  if(!(soloSiCambio && oIdx>=0 && regFirma(records[oIdx])===regFirma(oeeRec))){
+    if(oIdx>=0) records[oIdx]={...oeeRec,paros}; else records.push({...oeeRec,paros});
+    save('records');
+    cloudUpsertRow('OEE_Registros', oeeRec);
+  }
 
   // El guardado en sí ya terminó exitosamente arriba — refrescar el
   // Dashboard es solo un "extra" visual. Si esto falla (ej. un problema
