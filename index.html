@@ -667,6 +667,13 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 #tb-board .tb-ch .bx i{position:absolute;left:0;right:0;bottom:0;border-radius:3px 3px 0 0}
 #tb-board .tb-ch .bx i.g{background:#4ade80}
 #tb-board .tb-ch .bx i.n{background:#6ea8f5}
+#tb-board .tb-ch .bx .rq{position:absolute;left:-2px;right:-2px;height:0;border-top:2px dashed rgba(246,195,67,.95);z-index:1;pointer-events:none}
+#tb-board .tb-ch .bx .rq.av{border-top-color:rgba(255,255,255,.6)}
+#tb-board .tb-mq .inf.lgw{display:flex;align-items:center;gap:10px}
+#tb-board .tb-mq .inf.lgw>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-mq .lg{margin-left:auto;flex:none;display:flex;align-items:center;gap:5px;color:var(--tb-tx2)}
+#tb-board .tb-mq .lg i{display:inline-block;width:14px;border-top:2px dashed rgba(246,195,67,.95)}
+#tb-board .tb-mq .lg i.av{border-top-color:rgba(255,255,255,.6)}
 #tb-board .tb-ch .bx i.r{background:#f47171}
 #tb-board .tb-ch .bx i.cur{opacity:.5}
 #tb-board .tb-ch .x{font-size:8px;color:var(--tb-tx3);text-align:center;margin-top:3px}
@@ -10820,7 +10827,7 @@ function tbMaqHora(ct){
     const esperado=meta>0?Math.round(meta*T.frac):0;
     const real=T.el>=20?tot/(T.el/60):null;
     const sinCap=!rec||!Object.keys(byF).length;
-    const slots=T.sl.map(s=>{ const c=byF[s.f]; return {lab:s.lab,est:s.est,fab:c?c.fab:null,req:R*s.mn/60}; });
+    const slots=T.sl.map(s=>{ const c=byF[s.f]; return {lab:s.lab,est:s.est,fab:c?c.fab:null,req:R*s.mn/60,mn:s.mn}; });
     const pas=slots.filter(s=>s.est==='pas'), ult=pas.length?pas[pas.length-1]:null, cur=slots.find(s=>s.est==='cur');
     const mins=rec&&rec.updatedAt?Math.max(0,Math.round((Date.now()-new Date(rec.updatedAt).getTime())/60000)):null;
     const oee=records.filter(r=>r.ct===ct&&r.machine===m&&r.fecha===hoy).sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||''))).pop();
@@ -10898,16 +10905,20 @@ function tbCtProg(ct){
   });
   return o;
 }
-// neutro: máquina sin programa — las barras no se califican (no hay meta por hora contra la cual medir)
-function tbChart(slots,neutro){
-  const mx=Math.max(1,...slots.map(s=>Math.max(s.fab||0,neutro?0:(s.req||0))))*1.3;
+// Línea punteada de ritmo en cada hora: con programa, el ritmo requerido (ámbar) y cada hora en verde o rojo;
+// neutro (máquina sin programa): las barras no se califican y la línea es su ritmo promedio de hoy (ref, pzas/h), solo referencia.
+function tbChart(slots,neutro,ref){
+  const lin=s=>neutro?((ref>0&&s.mn)?ref*s.mn/60:0):(s.req||0);
+  const mx=Math.max(1,...slots.map(s=>Math.max(s.fab||0,lin(s))))*1.3;
   return `<div class="tb-ch">${slots.map(s=>{
     let bar='', lab='', fu=false;
     if(s.est==='fut') fu=true;
     else if(s.est==='cur'){ if(s.fab>0){ bar=`<i class="${neutro?'n':'g'} cur" style="height:${s.fab/mx*100}%"></i>`; lab=`<span style="color:var(--tb-tx3)">${s.fab}…</span>`; } else fu=true; }
     else { const v=s.fab||0; if(v>0) bar=`<i class="${neutro?'n':(s.req>0&&v<Math.round(s.req)?'r':'g')}" style="height:${v/mx*100}%"></i>`; lab=s.fab==null?'':String(v); }
-    return `<div class="sl"><div class="v">${lab}</div><div class="bx${fu?' fu':''}">${bar}</div><div class="x">${s.lab}</div></div>`; }).join('')}</div>`;
+    const l=lin(s), rq=l>0?`<span class="rq${neutro?' av':''}" style="bottom:${l/mx*100}%"></span>`:'';
+    return `<div class="sl"><div class="v">${lab}</div><div class="bx${fu?' fu':''}">${bar}${rq}</div><div class="x">${s.lab}</div></div>`; }).join('')}</div>`;
 }
+const tbLeyenda=(txt,av)=>`<span class="lg"><i class="${av?'av':''}"></i>${txt}</span>`;
 // Horas y minutos (445 → «7 h 25»)
 const tbHM=min=>{ min=Math.max(0,Math.round(min)); const h=Math.floor(min/60), m=min%60; return h?h+' h'+(m?' '+String(m).padStart(2,'0'):''):m+' min'; };
 // Lo que le falta a una máquina (o al centro) contra lo que debería llevar a esta hora NO es atraso: atraso es solo lo de
@@ -10932,7 +10943,7 @@ function tbCardMaq(x,falt){
   return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b title="${escH(x.nom)}">${escH(x.nom)}</b><span class="tb-pill ${pill[0]}">${escH(pill[1])}</span>${st?`<span class="st" style="color:${con?col:'var(--tb-tx3)'}">${st}</span>`:''}</div>
     <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas${porCap?' hoy':` de ${tbN(x.meta)} programadas`}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
       ${der}</div>
-    <div class="inf">${inf}</div>${cal?`<div class="inf cal">${cal}</div>`:''}${tbChart(x.slots,porCap)}</div>`;
+    <div class="inf lgw"><span>${inf}</span>${con&&x.R>0?tbLeyenda(`ritmo requerido ${fmtRitmo(x.R)} pzas/h`):((porCap&&x.real!=null&&!x.sinCap&&x.tot>0)?tbLeyenda(`ritmo promedio ${fmtRitmo(x.real)} pzas/h`,true):'')}</div>${cal?`<div class="inf cal">${cal}</div>`:''}${tbChart(x.slots,porCap,porCap&&!x.sinCap?x.real:0)}</div>`;
 }
 // Sin máquinas por hora (Estructura): salida de muebles por hora según las OP que se marcan terminadas
 function tbCardSalida(cp,T,unit,falt){
@@ -10946,7 +10957,7 @@ function tbCardSalida(cp,T,unit,falt){
   return `<div class="tb-mq ${cp.qTot>0?(ok?'ok':'bad'):'neu'}"><div class="a"><b>Salida de ${unit}</b><span class="tb-pill na">OP marcadas terminadas</span>${cp.qTot>0?`<span class="st" style="color:${col}">${ok?'Al ritmo':'Debajo del ritmo'}</span>`:''}</div>
     <div class="b"><div><strong>${tbN(hoyQ)}</strong><span>${unit} hoy</span></div><div><em>${tbN(cp.salida.length)}</em><span>OP</span></div>
       ${cp.qTot>0?tbDif(dif,falt):''}</div>
-    <div class="inf">Cuenta los ${unit} de las OP que se marcan terminadas, en la hora en que se marcan</div>
+    <div class="inf lgw"><span>Cuenta los ${unit} de las OP que se marcan terminadas, en la hora en que se marcan</span>${cp.qTot>0&&R>0?tbLeyenda(`ritmo requerido ${fmtRitmo(R)} ${unit}/h`):''}</div>
     ${cp.qTot>0?`<div class="inf cal">${[`A esta hora deberían llevar <b>${tbN(deben)}</b> = ${fmtRitmo(R)} ${unit}/h × ${tbHM(T.el)}`,real!=null?`real ${fmtRitmo(real)} ${unit}/h`:''].filter(Boolean).join(' · ')}</div>`:''}${tbChart(slots)}</div>`;
 }
 // Máquinas que capturan solo el total del día
