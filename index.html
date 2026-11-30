@@ -10823,13 +10823,20 @@ function tbMaqHora(ct){
 function tbModelosLaser(){
   const hoy=todayStr(), set=new Set(getMachinesByCT('LASER').map(m=>m.name)); if(!set.size) PROG_TUB_MACHINES.forEach(x=>set.add(x));
   const hoyM=[], base=new Set();
+  let desde=hoy; for(let k=0;k<PEND_ATRASO_DIAS;){ desde=isoAddDays(desde,-1); const w=isoDow(desde); if(w!==0&&w!==6) k++; }
   set.forEach(mn=>{ const vig=progActiveRecord(hoy,mn);
     programaDia.filter(r=>r&&r.machine===mn).forEach(rec=>{
       const H=((rec.rows&&rec.rows[0])||[]).map(h=>String(h).trim().toLowerCase()), iM=H.findIndex(h=>/^modelo/.test(h)); if(iM<0) return;
-      const rows=(rec.rows||[]).slice(1), cortes=progCortesParse(rec.cortes);
-      const enCurso=rec.fecha===hoy||(vig&&vig.id===rec.id)||rows.some((row,r)=>{ const c=cortes[r]; return !!(c&&c.on&&isoFromYmd(c.f)===hoy); });
-      rows.forEach(row=>{ const mo=String(row[iM]==null?'':row[iM]).trim(); if(!mo||/^\d{6,}$/.test(mo)) return;   // SKU de maquila: no es un modelo
-        const k=modeloEtiqueta(mo); if(!k) return; base.add(k); if(enCurso&&!hoyM.includes(k)) hoyM.push(k); });
+      const rows=(rec.rows||[]).slice(1), cortes=progCortesParse(rec.cortes), av=progAvParse(rec.avances), cd=rec.cortadoColIdx!=null?rec.cortadoColIdx:-1;
+      const done=(row,r)=>!!((cortes[r]&&cortes[r].on)||row[cd]===true);
+      // Modelos de hoy: todo el programa de hoy (o el vigente con filas por cortar), lo que se cortó hoy de otros programas
+      // y lo que sigue pendiente de días anteriores (lo mismo que se ve en «Qué falta por cortar»)
+      const esHoy=rec.fecha===hoy||(vig&&vig.id===rec.id&&rows.some((row,r)=>!done(row,r)));
+      const atr=String(rec.fecha)<hoy&&String(rec.fecha)>=desde&&!progIsCompleted(rec);
+      rows.forEach((row,r)=>{ const mo=String(row[iM]==null?'':row[iM]).trim(); if(!mo||/^\d{6,}$/.test(mo)) return;   // SKU de maquila: no es un modelo
+        const k=modeloEtiqueta(mo); if(!k) return; base.add(k);
+        const c=cortes[r], deHoy=esHoy||!!(c&&c.on&&isoFromYmd(c.f)===hoy)||progAvSum(av,r,hoy)>0||(atr&&!done(row,r));
+        if(deHoy&&!hoyM.includes(k)) hoyM.push(k); });
     });
   });
   return {hoy:hoyM,base:base.size};
@@ -10891,11 +10898,13 @@ function tbChart(slots){
 function tbCardMaq(x){
   const hace=x.mins==null?'':(x.mins<60?x.mins+' min':Math.floor(x.mins/60)+' h '+String(x.mins%60).padStart(2,'0'));
   const pill=x.sinCap?['na','Sin captura']:(x.mins!=null&&x.mins>75?['na','Sin captura · '+hace]:(x.sinProd?['off','● Sin producción']:['on','En funcionamiento']));
-  const con=x.meta>0&&!x.sinCap, ok=x.dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
-  const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Atrasada')):'';
+  // Sin programa hoy y sin piezas: la máquina no se compara contra su capacidad (no está «atrasada», no le tocaba)
+  const libre=!(x.prog>0)&&x.tot===0;
+  const con=x.meta>0&&!x.sinCap&&!libre, ok=x.dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
+  const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Atrasada')):(libre?'Sin programa hoy':'');
   const inf=[x.op?escH(x.op):'',x.real!=null&&!x.sinCap?`Ritmo ${fmtRitmo(x.real)} pzas/h`+(x.R>0?` (req. ${fmtRitmo(x.R)})`:''):(x.R>0?`Requiere ${fmtRitmo(x.R)} pzas/h`:''),
     x.cierre!=null&&!x.sinCap?`Al cierre ≈ ${tbN(x.cierre)}`:'',`Paros ${tbN(x.parosMin)} min`,x.motivo?`<b>¿Por qué? ${escH(x.motivo)}</b>`:''].filter(Boolean).join(' · ');
-  return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b title="${escH(x.nom)}">${escH(x.nom)}</b><span class="tb-pill ${pill[0]}">${escH(pill[1])}</span>${st?`<span class="st" style="color:${col}">${st}</span>`:''}</div>
+  return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b title="${escH(x.nom)}">${escH(x.nom)}</b><span class="tb-pill ${pill[0]}">${escH(pill[1])}</span>${st?`<span class="st" style="color:${con?col:'var(--tb-tx3)'}">${st}</span>`:''}</div>
     <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas${x.meta>0?` de ${tbN(x.meta)}${x.prog>0?'':' (capacidad)'}`:''}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
       ${con?`<div class="dl"><strong style="color:${col}">${ok?'↑':'↓'} ${x.dif>0?'+':(x.dif<0?'−':'')}${tbN(Math.abs(x.dif))}</strong><span>vs a esta hora</span></div>`:''}</div>
     <div class="inf">${inf}</div>${tbChart(x.slots)}</div>`;
