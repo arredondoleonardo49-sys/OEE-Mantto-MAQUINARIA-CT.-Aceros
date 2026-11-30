@@ -666,6 +666,7 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 #tb-board .tb-ch .bx.fu{background:#1a222c;border-radius:2px}
 #tb-board .tb-ch .bx i{position:absolute;left:0;right:0;bottom:0;border-radius:3px 3px 0 0}
 #tb-board .tb-ch .bx i.g{background:#4ade80}
+#tb-board .tb-ch .bx i.n{background:#6ea8f5}
 #tb-board .tb-ch .bx i.r{background:#f47171}
 #tb-board .tb-ch .bx i.cur{opacity:.5}
 #tb-board .tb-ch .x{font-size:8px;color:var(--tb-tx3);text-align:center;margin-top:3px}
@@ -10893,13 +10894,14 @@ function tbCtProg(ct){
   });
   return o;
 }
-function tbChart(slots){
-  const mx=Math.max(1,...slots.map(s=>Math.max(s.fab||0,s.req||0)))*1.3;
+// neutro: máquina sin programa — las barras no se califican (no hay meta por hora contra la cual medir)
+function tbChart(slots,neutro){
+  const mx=Math.max(1,...slots.map(s=>Math.max(s.fab||0,neutro?0:(s.req||0))))*1.3;
   return `<div class="tb-ch">${slots.map(s=>{
     let bar='', lab='', fu=false;
     if(s.est==='fut') fu=true;
-    else if(s.est==='cur'){ if(s.fab>0){ bar=`<i class="g cur" style="height:${s.fab/mx*100}%"></i>`; lab=`<span style="color:var(--tb-tx3)">${s.fab}…</span>`; } else fu=true; }
-    else { const v=s.fab||0; if(v>0) bar=`<i class="${s.req>0&&v<Math.round(s.req)?'r':'g'}" style="height:${v/mx*100}%"></i>`; lab=s.fab==null?'':String(v); }
+    else if(s.est==='cur'){ if(s.fab>0){ bar=`<i class="${neutro?'n':'g'} cur" style="height:${s.fab/mx*100}%"></i>`; lab=`<span style="color:var(--tb-tx3)">${s.fab}…</span>`; } else fu=true; }
+    else { const v=s.fab||0; if(v>0) bar=`<i class="${neutro?'n':(s.req>0&&v<Math.round(s.req)?'r':'g')}" style="height:${v/mx*100}%"></i>`; lab=s.fab==null?'':String(v); }
     return `<div class="sl"><div class="v">${lab}</div><div class="bx${fu?' fu':''}">${bar}</div><div class="x">${s.lab}</div></div>`; }).join('')}</div>`;
 }
 // Horas y minutos (445 → «7 h 25»)
@@ -10912,18 +10914,21 @@ const tbDif=(dif,falt)=>{ const ok=dif>=0, col=ok?'var(--tb-green)':'var(--tb-re
 function tbCardMaq(x,falt){
   const hace=x.mins==null?'':(x.mins<60?x.mins+' min':Math.floor(x.mins/60)+' h '+String(x.mins%60).padStart(2,'0'));
   const pill=x.sinCap?['na','Sin captura']:(x.mins!=null&&x.mins>75?['na','Sin captura · '+hace]:(x.sinProd?['off','● Sin producción']:['on','En funcionamiento']));
-  // Sin programa hoy y sin piezas: la máquina no se compara contra su capacidad (no le tocaba producir)
-  const libre=!(x.prog>0)&&x.tot===0;
-  const con=x.meta>0&&!x.sinCap&&!libre, ok=x.dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
-  const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Debajo del ritmo')):(libre?'Sin programa hoy':'');
+  // Solo se mide «a esta hora» contra lo PROGRAMADO. Sin programa, la capacidad no es meta: el ritmo bajo es porque hay
+  // poca producción que hacer, no porque la máquina vaya mal (Leonardo, 2026-11-30). Se muestra lo que produce, sin calificar.
+  const porCap=!(x.prog>0);
+  const con=x.meta>0&&!x.sinCap&&!porCap, ok=x.dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
+  const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Debajo del ritmo')):(porCap?'Sin programa hoy':'');
   const inf=[x.op?escH(x.op):'',`Paros ${tbN(x.parosMin)} min`,x.motivo?`<b>¿Por qué? ${escH(x.motivo)}</b>`:''].filter(Boolean).join(' · ');
-  // Cómo se mide: meta del turno (programa o capacidad) ÷ horas productivas = ritmo; × tiempo que ya pasó = lo que deberían llevar
-  const cal=(x.meta>0&&x.R>0&&!libre)?[`A esta hora deberían llevar <b>${tbN(x.esperado)}</b> = ${fmtRitmo(x.R)} pzas/h × ${tbHM(x.el)}`,
-    x.real!=null&&!x.sinCap?`real ${fmtRitmo(x.real)} pzas/h`:'',x.cierre!=null&&!x.sinCap?`al cierre ≈ ${tbN(x.cierre)}`:''].filter(Boolean).join(' · '):'';
+  // Cómo se mide (con programa): programadas ÷ horas productivas = ritmo; × tiempo que ya pasó = lo que deberían llevar
+  const cal=con&&x.R>0?[`A esta hora deberían llevar <b>${tbN(x.esperado)}</b> = ${fmtRitmo(x.R)} pzas/h × ${tbHM(x.el)}`,
+      x.real!=null?`real ${fmtRitmo(x.real)} pzas/h`:'',x.cierre!=null?`al cierre ≈ ${tbN(x.cierre)}`:''].filter(Boolean).join(' · ')
+    :(porCap&&!x.sinCap&&x.tot>0?['Sin programa del día: no se mide contra la capacidad',x.cierre!=null?`al cierre ≈ ${tbN(x.cierre)}`:'',x.meta>0?`capacidad ${tbN(x.meta)} por turno`:''].filter(Boolean).join(' · '):'');
+  const der=con?tbDif(x.dif,falt):((porCap&&x.real!=null&&!x.sinCap&&x.tot>0)?`<div class="dl"><strong style="color:var(--tb-tx)">${fmtRitmo(x.real)}</strong><span>pzas/h reales</span></div>`:'');
   return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b title="${escH(x.nom)}">${escH(x.nom)}</b><span class="tb-pill ${pill[0]}">${escH(pill[1])}</span>${st?`<span class="st" style="color:${con?col:'var(--tb-tx3)'}">${st}</span>`:''}</div>
-    <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas${x.meta>0?` de ${tbN(x.meta)} ${x.prog>0?'programadas':'de capacidad'}`:''}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
-      ${con?tbDif(x.dif,falt):''}</div>
-    <div class="inf">${inf}</div>${cal?`<div class="inf cal">${cal}</div>`:''}${tbChart(x.slots)}</div>`;
+    <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas${porCap?' hoy':` de ${tbN(x.meta)} programadas`}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
+      ${der}</div>
+    <div class="inf">${inf}</div>${cal?`<div class="inf cal">${cal}</div>`:''}${tbChart(x.slots,porCap)}</div>`;
 }
 // Sin máquinas por hora (Estructura): salida de muebles por hora según las OP que se marcan terminadas
 function tbCardSalida(cp,T,unit,falt){
