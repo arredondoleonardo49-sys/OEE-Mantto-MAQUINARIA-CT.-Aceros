@@ -10773,8 +10773,9 @@ const TB_HDR={'LASER':['ÁREA DE CORTE · TUBO','LASER','tubo'],'TROQUELES':['Á
   'EST. MUEBLES':['ÁREA DE ESTRUCTURA','MUEBLES','mueble'],'EST. SILLAS':['ÁREA DE ESTRUCTURA','SILLAS','mueble'],'EST. MAMPARAS':['ÁREA DE ESTRUCTURA','MAMPARAS','mueble']};
 const TB_NOM={'LASER':'Laser','TROQUELES':'Troqueles','EST. MUEBLES':'Est. Muebles','EST. SILLAS':'Est. Sillas','EST. MAMPARAS':'Est. Mamparas'};
 const TB_ICO={
-  tubo:'<svg viewBox="0 0 32 32" fill="none" stroke="#1a1408" stroke-width="3" stroke-linejoin="round"><rect x="3" y="9" width="14" height="14" rx="2"/><rect x="7.5" y="13.5" width="5" height="5" rx=".8" stroke-width="2.4"/><path d="M17 9l12-4v14l-12 4"/></svg>',
-  prensa:'<svg viewBox="0 0 32 32" fill="none" stroke="#1a1408" stroke-width="3" stroke-linejoin="round"><path d="M4 4h24M4 28h24"/><path d="M7 4v24M25 4v24"/><rect x="11" y="8" width="10" height="7" rx="1"/><path d="M11 21h10"/></svg>',
+  // Laser: cabezal láser cortando un tubo cuadrado (con chispas). Troqueles: prensa bajando el punzón sobre la lámina y el troquel.
+  tubo:'<svg viewBox="0 0 32 32" fill="none" stroke="#1a1408" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1.5h8v4l-2.6 3.6h-2.8L12 5.5z" fill="#1a1408"/><path d="M16 9v6.6" stroke-width="2.6"/><path d="M12.8 13.6l-2.4-1.8M19.2 13.6l2.4-1.8M12.4 16.6H10M19.6 16.6H22" stroke-width="1.8"/><path d="M2.5 20h8.5v8.5H2.5z"/><path d="M5.4 22.9h2.7v2.7H5.4z" stroke-width="1.6"/><path d="M2.5 20l17-5.5h9L11 20M28.5 14.5V23L11 28.5"/></svg>',
+  prensa:'<svg viewBox="0 0 32 32" fill="none" stroke="#1a1408" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="2" width="25" height="5" rx="1" fill="#1a1408"/><path d="M11 7h10v5H11z"/><path d="M14 12h4v5l-2 1.5-2-1.5z" fill="#1a1408"/><path d="M2.5 20.5h27" stroke-width="2.4"/><path d="M5 23h8.5v3h5v-3H27v6H5z" fill="#1a1408"/></svg>',
   mueble:'<svg viewBox="0 0 32 32" fill="none" stroke="#1a1408" stroke-width="3" stroke-linejoin="round"><path d="M3 8h26v5H3z"/><path d="M6 13v15M26 13v15"/><path d="M16 13v8H6M16 21h10"/></svg>'};
 // Tiempo por modelo (toma de tiempos): vendrá de la fuente externa. {CT:{MODELO:{e:'c'|'p', f:'AAAA-MM-DD', m:min/pz}}}
 // (c = confirmado, p = por confirmar). Mientras no se cargue, los modelos salen «sin medir».
