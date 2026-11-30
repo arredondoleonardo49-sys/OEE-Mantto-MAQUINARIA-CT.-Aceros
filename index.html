@@ -6707,6 +6707,30 @@ let _pendRsz=0;
 function pendRestart(){ clearTimeout(_pendRsz); _pendRsz=setTimeout(()=>{ try{ pendStartMarquee(); }catch(e){} },250); }
 window.addEventListener('resize',pendRestart);
 document.addEventListener('fullscreenchange',pendRestart);
+// Cumplimiento del CT en el Dashboard = piezas producidas ÷ piezas programadas, solo de las máquinas con programa
+// (no el promedio del cumplimiento de cada máquina): una máquina sin programa hoy, con una meta escrita a mano y
+// sin piezas, ya no baja el del CT a la mitad (Leonardo, 2026-11-30).
+// Laser: las mismas cifras de la tarjeta (programa en curso de GW1/GW2 y su hora×hora). Los demás centros, o Laser sin
+// programa subido: la suma de los registros de turno que traen piezas programadas (misma regla que los Reportes).
+function ctCumplHoy(ct,ctRecs){
+  const tope=v=>pct(Math.min(999,v));
+  const maqs=CT_PROGRAMADAS_AUTO_MACHINES[ct];
+  if(maqs){
+    const hoy=todayStr(), ult={};
+    horaRecords.filter(r=>r.ct===ct && r.fecha===hoy && machineInRoster(r.machine)).forEach(r=>{
+      if(!ult[r.machine]||isNewerRecord(r,ult[r.machine])) ult[r.machine]=r;
+    });
+    let prog=0, prod=0;
+    maqs.forEach(m=>{
+      const v=progProgramadasTablero(m,hoy); if(!(v>0)) return;
+      prog+=v; prod+=Number(ult[m]&&ult[m].totalFabricadas)||0;
+    });
+    if(prog>0) return tope(prod/prog*100);
+  }
+  const conProg=ctRecs.filter(r=>Number(r.piezasProg)>0);
+  const sP=conProg.reduce((a,r)=>a+Number(r.piezasProg),0), sT=conProg.reduce((a,r)=>a+(Number(r.piezasTotal)||0),0);
+  return sP>0?tope(sT/sP*100):null;
+}
 function renderDashboard(){
   // Solo datos del día en curso — lastPerMachine() filtrado a hoy
   const last=lastPerMachineToday();
@@ -6726,8 +6750,7 @@ function renderDashboard(){
     const diaParos=getCTDiaToday(ct).reduce((s,r)=>s+(Number(r.parosNoProg)||0),0);
     const ctCosto=ctRecs.reduce((s,r)=>{const ch=COSTO_HORA_CT[ct]||0;return s+((r.parosNoProg||0)/60)*ch;},0)+(diaParos/60)*(COSTO_HORA_CT[ct]||0);
     const ctParos=ctRecs.reduce((s,r)=>s+(r.parosNoProg||0),0)+diaParos;
-    const ctCumpl=ctRecs.filter(r=>r.cumpl!=null);
-    const avgCumpl=ctCumpl.length?pct(ctCumpl.reduce((a,r)=>a+(r.cumpl||0),0)/ctCumpl.length):null;
+    const avgCumpl=ctCumplHoy(ct,ctRecs);
     const color=ctAvg===null?'var(--text3)':oeeColor(ctAvg);
 
     // ── Indicadores destacados: piezas programadas / capacidad instalada
