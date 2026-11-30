@@ -624,7 +624,9 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 #tb-board .tb-bnr .t b{display:block;font-size:24px;font-weight:700;line-height:1.15}
 #tb-board .tb-bnr .t p{font-size:11.5px;font-weight:700;margin-top:4px}
 #tb-board .tb-bnr .t span{display:block;font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-bnr .d{margin-left:auto;display:flex;align-items:baseline;gap:14px;white-space:nowrap}
+#tb-board .tb-bnr .d{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
+#tb-board .tb-bnr .d .r{display:flex;align-items:baseline;gap:14px}
+#tb-board .tb-bnr .d small{font-size:11.5px;font-weight:700;letter-spacing:.3px;margin-top:3px}
 #tb-board .tb-bnr .d i{font-style:normal;font-size:38px;font-weight:700}
 #tb-board .tb-bnr .d b{font-size:52px;font-weight:700;line-height:1}
 #tb-board .tb-bnr .d u{text-decoration:none;font-size:18px;font-weight:700}
@@ -651,7 +653,10 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 #tb-board .tb-mq .b span{display:block;font-size:8px;color:var(--tb-tx3);margin-top:3px}
 #tb-board .tb-mq .b .dl{margin-left:auto;text-align:right}
 #tb-board .tb-mq .b .dl strong{font-size:25px}
-#tb-board .tb-mq .inf{font-size:8.5px;color:var(--tb-tx3);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-mq .inf{font-size:8.5px;color:var(--tb-tx3);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-mq .inf+.inf{margin-top:1px}
+#tb-board .tb-mq .inf.cal{color:var(--tb-tx2)}
+#tb-board .tb-mq .inf.cal b{color:var(--tb-tx);font-weight:700}
 #tb-board .tb-mq .inf b{color:var(--tb-tx2);font-weight:500}
 #tb-board .tb-ch{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin-top:6px;flex:1;min-height:0}
 #tb-board .tb-ch .sl{display:flex;flex-direction:column;min-height:0}
@@ -677,7 +682,8 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 #tb-board .tb-fr{display:grid;grid-template-columns:2.15fr 1.05fr 1.05fr 1.55fr;align-items:center;gap:8px;padding:3px 0;border-top:1px solid #1a232d;font-size:10.5px;min-width:0}
 #tb-board .tb-fr.hd{border-top:0;padding:4px 0 2px;font-size:8.5px;color:var(--tb-tx3);border-bottom:1px solid #1a232d}
 #tb-board .tb-fv{position:relative;flex:1;min-height:0;overflow:hidden}
-#tb-board .tb-fi.run{animation:tbUp var(--tbd,30s) linear infinite}
+#tb-board .tb-run{animation:tbUp var(--tbd,30s) linear infinite}
+#tb-board .tb-cv{position:relative;overflow:hidden;height:346px}
 #tb-board .tb-fset>.tb-fr:first-child{border-top:0}
 @keyframes tbUp{from{transform:translateY(0)}to{transform:translateY(-50%)}}
 #tb-board .tb-fr .mo{display:flex;align-items:center;gap:9px;min-width:0}
@@ -10813,7 +10819,7 @@ function tbMaqHora(ct){
     const mins=rec&&rec.updatedAt?Math.max(0,Math.round((Date.now()-new Date(rec.updatedAt).getTime())/60000)):null;
     const oee=records.filter(r=>r.ct===ct&&r.machine===m&&r.fecha===hoy).sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||''))).pop();
     const paros=safeParse(oee?oee.paros:'',[]).filter(p=>p&&p.motivo&&Number(p.min)>0).sort((a,b)=>Number(b.min)-Number(a.min));
-    return {m,nom:mNom(m),op:rec?String(rec.op||''):'',prog,meta,tot,dan,esperado,dif:tot-esperado,R,real,
+    return {m,nom:mNom(m),op:rec?String(rec.op||''):'',prog,meta,tot,dan,esperado,dif:tot-esperado,R,real,el:T.el,
       cierre:real!=null?Math.round(tot+real*T.rest/60):null,sinCap,slots,mins,
       sinProd:!!(ult&&ult.fab!=null&&ult.fab===0&&!(cur&&cur.fab>0)),
       parosMin:oee?(Number(oee.parosNoProg)||0):0,motivo:paros.length?String(paros[0].motivo):''};
@@ -10895,22 +10901,31 @@ function tbChart(slots){
     else { const v=s.fab||0; if(v>0) bar=`<i class="${s.req>0&&v<Math.round(s.req)?'r':'g'}" style="height:${v/mx*100}%"></i>`; lab=s.fab==null?'':String(v); }
     return `<div class="sl"><div class="v">${lab}</div><div class="bx${fu?' fu':''}">${bar}</div><div class="x">${s.lab}</div></div>`; }).join('')}</div>`;
 }
-function tbCardMaq(x){
+// Horas y minutos (445 → «7 h 25»)
+const tbHM=min=>{ min=Math.max(0,Math.round(min)); const h=Math.floor(min/60), m=min%60; return h?h+' h'+(m?' '+String(m).padStart(2,'0'):''):m+' min'; };
+// Lo que le falta a una máquina (o al centro) contra lo que debería llevar a esta hora NO es atraso: atraso es solo lo de
+// días anteriores sin hacer. Es faltante de corte (Laser), de procesar (Troqueles) o por producir (Estructura).
+const TB_FALT={LASER:'faltante de corte',TROQUELES:'faltante de procesar'};
+const tbDif=(dif,falt)=>{ const ok=dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
+  return `<div class="dl"><strong style="color:${col}">${dif>0?'↑ +':(dif<0?'↓ ':'')}${tbN(Math.abs(dif))}</strong><span>${dif>0?'adelanto a esta hora':(dif<0?escH(falt)+' a esta hora':'al corriente a esta hora')}</span></div>`; };
+function tbCardMaq(x,falt){
   const hace=x.mins==null?'':(x.mins<60?x.mins+' min':Math.floor(x.mins/60)+' h '+String(x.mins%60).padStart(2,'0'));
   const pill=x.sinCap?['na','Sin captura']:(x.mins!=null&&x.mins>75?['na','Sin captura · '+hace]:(x.sinProd?['off','● Sin producción']:['on','En funcionamiento']));
-  // Sin programa hoy y sin piezas: la máquina no se compara contra su capacidad (no está «atrasada», no le tocaba)
+  // Sin programa hoy y sin piezas: la máquina no se compara contra su capacidad (no le tocaba producir)
   const libre=!(x.prog>0)&&x.tot===0;
   const con=x.meta>0&&!x.sinCap&&!libre, ok=x.dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
-  const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Atrasada')):(libre?'Sin programa hoy':'');
-  const inf=[x.op?escH(x.op):'',x.real!=null&&!x.sinCap?`Ritmo ${fmtRitmo(x.real)} pzas/h`+(x.R>0?` (req. ${fmtRitmo(x.R)})`:''):(x.R>0?`Requiere ${fmtRitmo(x.R)} pzas/h`:''),
-    x.cierre!=null&&!x.sinCap?`Al cierre ≈ ${tbN(x.cierre)}`:'',`Paros ${tbN(x.parosMin)} min`,x.motivo?`<b>¿Por qué? ${escH(x.motivo)}</b>`:''].filter(Boolean).join(' · ');
+  const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Debajo del ritmo')):(libre?'Sin programa hoy':'');
+  const inf=[x.op?escH(x.op):'',`Paros ${tbN(x.parosMin)} min`,x.motivo?`<b>¿Por qué? ${escH(x.motivo)}</b>`:''].filter(Boolean).join(' · ');
+  // Cómo se mide: meta del turno (programa o capacidad) ÷ horas productivas = ritmo; × tiempo que ya pasó = lo que deberían llevar
+  const cal=(x.meta>0&&x.R>0&&!libre)?[`A esta hora deberían llevar <b>${tbN(x.esperado)}</b> = ${fmtRitmo(x.R)} pzas/h × ${tbHM(x.el)}`,
+    x.real!=null&&!x.sinCap?`real ${fmtRitmo(x.real)} pzas/h`:'',x.cierre!=null&&!x.sinCap?`al cierre ≈ ${tbN(x.cierre)}`:''].filter(Boolean).join(' · '):'';
   return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b title="${escH(x.nom)}">${escH(x.nom)}</b><span class="tb-pill ${pill[0]}">${escH(pill[1])}</span>${st?`<span class="st" style="color:${con?col:'var(--tb-tx3)'}">${st}</span>`:''}</div>
-    <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas${x.meta>0?` de ${tbN(x.meta)}${x.prog>0?'':' (capacidad)'}`:''}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
-      ${con?`<div class="dl"><strong style="color:${col}">${ok?'↑':'↓'} ${x.dif>0?'+':(x.dif<0?'−':'')}${tbN(Math.abs(x.dif))}</strong><span>vs a esta hora</span></div>`:''}</div>
-    <div class="inf">${inf}</div>${tbChart(x.slots)}</div>`;
+    <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas${x.meta>0?` de ${tbN(x.meta)} ${x.prog>0?'programadas':'de capacidad'}`:''}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
+      ${con?tbDif(x.dif,falt):''}</div>
+    <div class="inf">${inf}</div>${cal?`<div class="inf cal">${cal}</div>`:''}${tbChart(x.slots)}</div>`;
 }
 // Sin máquinas por hora (Estructura): salida de muebles por hora según las OP que se marcan terminadas
-function tbCardSalida(cp,T,unit){
+function tbCardSalida(cp,T,unit,falt){
   const R=T.tot?cp.qTot/(T.tot/60):0, hoyQ=cp.salida.reduce((s,x)=>s+x.q,0);
   const slots=T.sl.map(s=>({lab:s.lab,est:s.est,fab:0,req:R*s.mn/60,s:s.s,e:s.e}));
   cp.salida.forEach(x=>{ const d=new Date(x.t); let mm=d.getHours()*60+d.getMinutes(); if(slots.length&&mm<slots[0].s-120) mm+=1440;
@@ -10918,10 +10933,11 @@ function tbCardSalida(cp,T,unit){
   slots.forEach(s=>{ if(s.est==='fut') s.fab=null; });
   const deben=Math.round(cp.qTot*T.frac), dif=cp.qDone-deben, ok=dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
   const real=T.el>=20?hoyQ/(T.el/60):null;
-  return `<div class="tb-mq ${cp.qTot>0?(ok?'ok':'bad'):'neu'}"><div class="a"><b>Salida de ${unit}</b><span class="tb-pill na">OP marcadas terminadas</span>${cp.qTot>0?`<span class="st" style="color:${col}">${ok?'Al ritmo':'Atrasada'}</span>`:''}</div>
+  return `<div class="tb-mq ${cp.qTot>0?(ok?'ok':'bad'):'neu'}"><div class="a"><b>Salida de ${unit}</b><span class="tb-pill na">OP marcadas terminadas</span>${cp.qTot>0?`<span class="st" style="color:${col}">${ok?'Al ritmo':'Debajo del ritmo'}</span>`:''}</div>
     <div class="b"><div><strong>${tbN(hoyQ)}</strong><span>${unit} hoy</span></div><div><em>${tbN(cp.salida.length)}</em><span>OP</span></div>
-      ${cp.qTot>0?`<div class="dl"><strong style="color:${col}">${ok?'↑':'↓'} ${dif>0?'+':(dif<0?'−':'')}${tbN(Math.abs(dif))}</strong><span>vs a esta hora</span></div>`:''}</div>
-    <div class="inf">${[real!=null?`Ritmo ${fmtRitmo(real)} ${unit}/h`:'',R>0?`requiere ${fmtRitmo(R)}`:'',real!=null?`Al cierre ≈ ${tbN(cp.qDone+real*T.rest/60)}`:''].filter(Boolean).join(' · ')||'Cuenta las OP del programa que se marcan terminadas'}</div>${tbChart(slots)}</div>`;
+      ${cp.qTot>0?tbDif(dif,falt):''}</div>
+    <div class="inf">Cuenta los ${unit} de las OP que se marcan terminadas, en la hora en que se marcan</div>
+    ${cp.qTot>0?`<div class="inf cal">${[`A esta hora deberían llevar <b>${tbN(deben)}</b> = ${fmtRitmo(R)} ${unit}/h × ${tbHM(T.el)}`,real!=null?`real ${fmtRitmo(real)} ${unit}/h`:''].filter(Boolean).join(' · ')}</div>`:''}${tbChart(slots)}</div>`;
 }
 // Máquinas que capturan solo el total del día
 function tbCardCierre(ct,ms){
@@ -10930,15 +10946,16 @@ function tbCardCierre(ct,ms){
     <div class="tb-cier">${ms.slice(0,4).map(m=>{ const d=machineDayInfo(ct,m,hoy), ay=machineRangeTotal(ct,m,ayer,ayer);
       return `<div><b>${escH(mNom(m.name))}</b>${d.has?`<em class="ok">✓ ${tbN(d.piezas)} pzas</em>`:'<em>Pendiente</em>'}<span>${ay?`ayer ${tbN(ay)} pzas`:''}</span></div>`; }).join('')}</div></div>`;
 }
-function tbBanner(llevan,meta,deben,unit,l3,minAtr){
-  if(!(meta>0)) return `<div class="tb-bnr neu"><div class="t"><b>Sin programa del día</b><p>llevan ${tbN(llevan)} ${unit} hoy</p><span>${escH(l3||'sin programa no se calcula el avance contra la meta')}</span></div><div class="d"><b>—</b></div></div>`;
+function tbBanner(llevan,meta,deben,unit,l3,minAtr,falt){
+  if(!(meta>0)) return `<div class="tb-bnr neu"><div class="t"><b>Sin programa del día</b><p>llevan ${tbN(llevan)} ${unit} hoy</p><span>${escH(l3||'sin programa no se calcula el avance contra la meta')}</span></div><div class="d"><div class="r"><b>—</b></div></div></div>`;
+  // Lo que falta contra «a esta hora» es faltante (de corte, de procesar o por producir), no atraso
   const delta=llevan-deben, tol=Math.max(1,Math.round(deben*0.1));
   let cls=delta>=0?'grn':(-delta<=tol?'amb':'red');
-  let t=delta>0?'Hoy vamos adelante':(delta===0?'Hoy vamos al corriente':(cls==='amb'?'Hoy vamos un poco atrás':'Hoy vamos atrás'));
+  let t=delta>0?'Hoy vamos adelante':(delta===0?'Hoy vamos al corriente':(cls==='amb'?'Hoy vamos un poco debajo del ritmo':'Hoy vamos debajo del ritmo'));
   if(llevan>=meta){ t='Hoy ya se cumplió la meta'; cls='grn'; }
   const s3=l3||(delta<0&&minAtr>0?`≈ ${tbN(minAtr)} min de máquina para ponerse al corriente`:(meta>llevan?`faltan ${tbN(meta-llevan)} ${unit} para la meta`:'meta del día cumplida'));
   return `<div class="tb-bnr ${cls}"><div class="t"><b>${t}</b><p>llevan ${tbN(llevan)} de ${tbN(meta)} ${unit} · a esta hora deberían llevar ${tbN(deben)}</p><span>${escH(s3)}</span></div>
-    <div class="d"><i>${delta>=0?'↑':'↓'}</i><b>${delta>0?'+':(delta<0?'−':'')}${tbN(Math.abs(delta))}</b><u>${escH(unit)}</u></div></div>`;
+    <div class="d"><div class="r"><i>${delta>0?'↑':(delta<0?'↓':'')}</i><b>${delta>0?'+':''}${tbN(Math.abs(delta))}</b><u>${escH(unit)}</u></div><small>${delta>0?'adelanto a esta hora':(delta<0?escH(falt)+' a esta hora':'al corriente')}</small></div></div>`;
 }
 const tbKp=(cls,lbl,val,unit,sub)=>`<div class="tb-kp ${cls}"><small>${lbl}</small><b>${val}<u>${escH(unit)}</u></b><span>${escH(sub)}</span></div>`;
 const tbBc=(lbl,val,unit,sub,col)=>`<div class="tb-bc"><small>${escH(lbl)}</small><b style="color:${col}">${val}<u>${escH(unit)}</u></b><span>${escH(sub)}</span></div>`;
@@ -10946,7 +10963,7 @@ function tbRender(){
   const pg=document.getElementById('page-dashboard'); if(!pg) return;
   let el=document.getElementById('tb-board'); if(!el){ el=document.createElement('div'); el.id='tb-board'; pg.appendChild(el); }
   const ct=currentDashCT, hoy=todayStr(), Hd=TB_HDR[ct]||['',String(ctLabel(ct)).toUpperCase(),'mueble'];
-  const laser=ct==='LASER', troq=ct==='TROQUELES', unitCT=troq?'OP':'muebles';
+  const laser=ct==='LASER', troq=ct==='TROQUELES', unitCT=troq?'OP':'muebles', falt=TB_FALT[ct]||'faltante por producir';
   const turnoCT=(CT_CONFIG[ct]&&CT_CONFIG[ct].turnos&&CT_CONFIG[ct].turnos[0])||'Turno 1 (8:00–17:00)';
   const Tct=tbTurno(turnoCT);
   const hm=tbMaqHora(ct).sort((a,b)=>(a.sinCap-b.sinCap));
@@ -10965,8 +10982,8 @@ function tbRender(){
     kpis=tbKp('meta','META DEL DÍA',tbN(progCT),'piezas',progCT>0?`programa del ${tbDM(hoy)}`:'sin programa del día')
       +tbKp(pd.pzsAtr>0?'bad':'ok','ATRASADOS',tbN(pd.pzsAtr),'piezas',pd.opsAtr?`${pd.opsAtr} OP de días anteriores`:'nada de días anteriores')
       +tbKp('','ADELANTOS',tbN(adel),'piezas',adel>0?'de días siguientes':'nada de días siguientes');
-    banner=tbBanner(progCT>0?llevan:prodT,progCT,deben,'piezas','',sumR>0?Math.round((deben-llevan)/sumR*60):0);
-    cards=hm.slice(0,3).map(tbCardMaq);
+    banner=tbBanner(progCT>0?llevan:prodT,progCT,deben,'piezas','',sumR>0?Math.round((deben-llevan)/sumR*60):0,falt);
+    cards=hm.slice(0,3).map(x=>tbCardMaq(x,falt));
     const rows=pd.rows.filter(r=>!r.maq).sort((a,b)=>(b.atr-a.atr)||String(a.fecha).localeCompare(String(b.fecha)));
     const nP=rows.reduce((s,r)=>s+(r.falta>0?r.falta:0),0);
     falta={t:'Qué falta por cortar hoy',c2:'Máquina',m:`vencen hoy y atrasados · ${rows.length} OP · ${tbN(nP)} piezas`,ok:pd.anyProg?'✓ Todo el programa en curso ya está cortado.':'No hay programa de corte vigente para hoy.',okCls:pd.anyProg?'':'neu',
@@ -10997,9 +11014,9 @@ function tbRender(){
     const conM=hm.filter(x=>!x.sinCap&&x.prog>0);   // solo máquinas con programa (contra su capacidad no dice si van atrás)
     const l3=troq&&conM.length?conM.map(x=>`${x.nom} ${x.dif>=0?'+':'−'}${tbN(Math.abs(x.dif))}`).join(' · ')+' pzas vs. a esta hora'
       :(cp.any&&llevan<meta?`faltan ${tbN(meta-llevan)} ${unitCT} de lo programado${pd.opsAtr?` · ${pd.opsAtr} OP atrasadas sin terminar`:''}`:'');
-    banner=cp.any?tbBanner(llevan,meta,deben,unitCT,l3,0):tbBanner(prodHoy,0,0,'piezas','',0);
-    cards=hm.filter(x=>!x.sinCap||troq).slice(0,3).map(tbCardMaq);
-    if(cards.length<2 && cp.any) cards.push(tbCardSalida(cp,Tct,'muebles'));
+    banner=cp.any?tbBanner(llevan,meta,deben,unitCT,l3,0,falt):tbBanner(prodHoy,0,0,'piezas','',0,falt);
+    cards=hm.filter(x=>!x.sinCap||troq).slice(0,3).map(x=>tbCardMaq(x,falt));
+    if(cards.length<2 && cp.any) cards.push(tbCardSalida(cp,Tct,'muebles',falt));
     if(cards.length<2 && diaMs.length) cards.push(tbCardCierre(ct,diaMs));
     const rows=pd.rows.slice().sort((a,b)=>(b.atr-a.atr)||String(a.fecha).localeCompare(String(b.fecha)));
     falta={t:'Qué falta por producir hoy',c2:'Familia',m:`vencen hoy y atrasados · ${pd.ops} OP · ${tbN(pd.pzs)} muebles`,ok:pd.anyProg?'✓ Todas las OP del programa en curso ya están terminadas.':'Sin programa del día.',okCls:pd.anyProg?'':'neu',
@@ -11024,7 +11041,6 @@ function tbRender(){
   // ── Mejora continua · toma de tiempos de los modelos de hoy ──
   const lista=mods.hoy.map(mo=>{ const t=tbTiempo(ct,mo); return {mo,e:t?t.e:'s',t}; });
   const n=k=>lista.filter(x=>x.e===k).length, nC=n('c');
-  const MAXC=14, verC=lista.length>MAXC?lista.slice(0,MAXC-1):lista;
   const ST={c:'<strong>✓ Sí</strong> confirmado',p:'<strong>≈ Sí</strong> por confirmar',s:'<strong>✕ No</strong> sin medir'};
   const tm=tiemposModelo[ct]||{}, conf=Object.keys(tm).filter(k=>tm[k]&&tm[k].e==='c').length, hayT=Object.keys(tm).length>0;
   const izq=`<div class="tb-ttl">MEJORA CONTINUA</div>
@@ -11034,7 +11050,7 @@ function tbRender(){
         <div class="tb-tcnt">sin medir<b style="color:#e05a55">${n('s')}</b></div>
         <div class="tb-tcnt">por confirmar<b style="color:#c06d0c">${n('p')}</b></div>
         <div class="tb-tcnt">confirmados<b style="color:#1f8a4c">${nC}</b></div></div>
-      <div class="tb-chips">${verC.map(x=>`<div class="tb-chip ${x.e}"><b title="${escH(x.mo)}">${escH(x.mo)}</b><span>${ST[x.e]}${x.e==='c'&&x.t&&x.t.m?` · ${escH(x.t.m)} min/pz`:''}</span></div>`).join('')}${lista.length>MAXC?`<div class="tb-chip mas">+${lista.length-verC.length} modelos más</div>`:''}</div></div>`
+      <div class="tb-cv"><div><div class="tb-chips">${lista.map(x=>`<div class="tb-chip ${x.e}"><b title="${escH(x.mo)}">${escH(x.mo)}</b><span>${ST[x.e]}${x.e==='c'&&x.t&&x.t.m?` · ${escH(x.t.m)} min/pz`:''}</span></div>`).join('')}</div></div></div></div>`
       :`<div class="tb-tvac">Sin programa del día: no hay modelos programados hoy.</div>`}
     <div class="tb-tbase"><b>Modelos base de<br>${escH(TB_NOM[ct]||ctLabel(ct))}</b>
       <div><strong style="color:#1b2a3a">${tbN(mods.base)}</strong><span>modelos base</span></div>
@@ -11042,27 +11058,35 @@ function tbRender(){
       <div><strong style="color:#e86a6a">${tbN(Math.max(0,mods.base-conf))}</strong><span>por medir</span></div></div>
     <div class="tb-tnote">${hayT?'Tiempos por modelo de la toma de tiempos':'Tiempos por modelo: aún no se cargan en la plataforma (vendrán de la toma de tiempos)'} · modelos base = los que han pasado por los programas</div>`;
   const tLbl=String(turnoCT).replace(/\s*\((\d+):(\d+)–(\d+):(\d+)\)/,(m0,a,b,c,d)=>` · ${a.padStart(2,'0')}:${b}–${c.padStart(2,'0')}:${d}`);
-  const fl=falta.rows.length?`<div class="tb-fv"><div class="tb-fi"><div class="tb-fset">${falta.rows.map(r=>`<div class="tb-fr"><div class="mo">${r.img}<div><b title="${escH(r.mo)}">${escH(r.mo)}</b><span class="${r.atr?'at':''}">${escH([r.op,r.sub].filter(Boolean).join(' · '))}</span></div></div><span class="mn">${escH(r.c2||'—')}</span><span class="fa${r.atr?' r':''}">${escH(r.fa)}</span><span class="mt">${r.mt?escH(r.mt):'<span class="tb-sm">sin motivo</span>'}</span></div>`).join('')}</div></div></div>`
+  const fl=falta.rows.length?`<div class="tb-fv"><div><div class="tb-fset">${falta.rows.map(r=>`<div class="tb-fr"><div class="mo">${r.img}<div><b title="${escH(r.mo)}">${escH(r.mo)}</b><span class="${r.atr?'at':''}">${escH([r.op,r.sub].filter(Boolean).join(' · '))}</span></div></div><span class="mn">${escH(r.c2||'—')}</span><span class="fa${r.atr?' r':''}">${escH(r.fa)}</span><span class="mt">${r.mt?escH(r.mt):'<span class="tb-sm">sin motivo</span>'}</span></div>`).join('')}</div></div></div>`
     :`<div class="tb-fok ${falta.okCls}">${escH(falta.ok)}</div>`;
-  const html=`<div class="tb-hdr"><div class="tb-ban"><div class="tb-ico">${TB_ICO[Hd[2]]}</div><div class="tb-tt"><small>LÍNEA ITALIA · ${escH(Hd[0])}</small><b>${escH(Hd[1])}</b></div><div class="tb-ico">${TB_ICO[Hd[2]]}</div></div>
+  // Cada parte se repinta solo si cambió: así las listas que se desplazan no vuelven a empezar en cada refresco
+  if(el._tbCt!==ct || !el.querySelector('#tb-izq')){
+    el._tbCt=ct;
+    el.innerHTML=`<div class="tb-hdr"><div class="tb-ban"><div class="tb-ico">${TB_ICO[Hd[2]]}</div><div class="tb-tt"><small>LÍNEA ITALIA · ${escH(Hd[0])}</small><b>${escH(Hd[1])}</b></div><div class="tb-ico">${TB_ICO[Hd[2]]}</div></div>
       <div class="tb-clk"><b id="tb-hora"></b><span id="tb-act"></span></div></div>
-    <div class="tb-main"><section class="tb-izq">${izq}</section>
-      <section class="tb-der"><div class="tb-dh"><div class="tb-ttl">PRODUCCIÓN</div><div class="tb-jr"><b>Jornada del ${escH(fmtDMY(hoy))}</b><span>${escH(tLbl+prog)}</span></div></div>
-        <div class="tb-kpis">${kpis}</div>${banner}
-        <div class="tb-maqs" style="grid-template-columns:repeat(${cards.length},minmax(0,1fr))">${cards.join('')}</div>
-        <div class="tb-falta"><div class="h"><b>${falta.t}</b><span>${escH(falta.m)}</span></div>
-          <div class="tb-fr hd"><span>Modelo · OP</span><span>${falta.c2}</span><span>Faltan</span><span>Motivo</span></div>${fl}</div>
-        <div class="tb-bot">${bot}</div></section></div>`;
-  if(el._tbHtml!==html){ el._tbHtml=html; el.innerHTML=html; tbMarquee(); }
+      <div class="tb-main"><section class="tb-izq" id="tb-izq"></section>
+        <section class="tb-der"><div id="tb-arr" style="display:contents"></div><div class="tb-falta" id="tb-falta"></div><div class="tb-bot" id="tb-bot"></div></section></div>`;
+  }
+  const pon=(id,html,despues)=>{ const x=document.getElementById(id); if(!x||x._h===html) return; x._h=html; x.innerHTML=html; if(despues) despues(x); };
+  pon('tb-izq',izq,x=>tbScroll(x.querySelector('.tb-cv')));
+  pon('tb-arr',`<div class="tb-dh"><div class="tb-ttl">PRODUCCIÓN</div><div class="tb-jr"><b>Jornada del ${escH(fmtDMY(hoy))}</b><span>${escH(tLbl+prog)}</span></div></div>
+    <div class="tb-kpis">${kpis}</div>${banner}
+    <div class="tb-maqs" style="grid-template-columns:repeat(${cards.length},minmax(0,1fr))">${cards.join('')}</div>`);
+  pon('tb-falta',`<div class="h"><b>${falta.t}</b><span>${escH(falta.m)}</span></div>
+    <div class="tb-fr hd"><span>Modelo · OP</span><span>${falta.c2}</span><span>Faltan</span><span>Motivo</span></div>${fl}`,x=>tbScroll(x.querySelector('.tb-fv')));
+  pon('tb-bot',bot);
   tbReloj();
 }
-// «Qué falta»: si no cabe, la lista sube sola en bucle (misma velocidad que la del Dashboard)
-function tbMarquee(){
-  const vp=document.querySelector('#tb-board .tb-fv'), inn=vp&&vp.querySelector('.tb-fi'); if(!inn) return;
-  const set=inn.querySelector('.tb-fset'); if(!set) return;
-  const h=set.offsetHeight; if(!(h>vp.clientHeight+2)) return;
-  const c=set.cloneNode(true); c.setAttribute('aria-hidden','true'); c.style.paddingTop='14px'; inn.appendChild(c);
-  inn.style.setProperty('--tbd',((h+14)/PEND_PX_POR_SEG).toFixed(1)+'s'); inn.classList.add('run');
+// Listas del tablero («Qué falta» y los modelos de la toma de tiempos): si no caben, suben solas en bucle
+// (misma velocidad que la lista del Dashboard). vp > envoltura > lista.
+function tbScroll(vp){
+  const inn=vp&&vp.firstElementChild, set=inn&&inn.firstElementChild; if(!set) return;
+  inn.classList.remove('tb-run'); inn.querySelectorAll('[data-clone]').forEach(n=>n.remove()); set.style.paddingBottom='';
+  if(!(set.offsetHeight>vp.clientHeight+2)) return;
+  set.style.paddingBottom='14px';
+  const c=set.cloneNode(true); c.setAttribute('data-clone','1'); c.setAttribute('aria-hidden','true'); inn.appendChild(c);
+  inn.style.setProperty('--tbd',(set.offsetHeight/PEND_PX_POR_SEG).toFixed(1)+'s'); inn.classList.add('tb-run');
 }
 function tbReloj(){
   const h=document.getElementById('tb-hora'), a=document.getElementById('tb-act'); if(!h) return;
