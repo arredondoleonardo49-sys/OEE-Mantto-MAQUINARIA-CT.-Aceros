@@ -6725,15 +6725,27 @@ function dashLaserPend(){
 // modelo (1003-B, NI105, D149S, SMCUBSETT-S150…) → la especificación del modelo. Maquila (SKU de puros números) → el mueble de la parte.
 function especInfo(mod,parte,ruta){
   const E=window.ESPECIFICACIONES; if(!E||!E.m||!E.f) return null;
-  // Claves extra: la especificación por rango («1041-1044» cubre 1041…1044) y la de nombre largo («1122 MINIMAMPARA…» → 1122)
-  if(!E._x){ E._x={}; Object.keys(E.m).forEach(k=>{
-    const rg=k.match(/^(\d{3,5})-(\d{3,5})$/); if(rg&&+rg[2]>+rg[1]&&+rg[2]-+rg[1]<=50) for(let n=+rg[1];n<=+rg[2];n++){ if(!E.m[n]&&!E._x[n]) E._x[n]=k; }
-    const sp=k.match(/^(\S+)\s/); if(sp&&!E.m[sp[1]]&&!E._x[sp[1]]) E._x[sp[1]]=k; }); }
+  // Claves extra: la especificación por rango («1041-1044» cubre 1041…1044) y la de nombre largo
+  // («1122 MINIMAMPARA…» o «1203-ESCRITORIO SENCILLO 60 X 120 VETTA» → 1122 / 1203)
+  if(!E._x){ E._x={}; const ali=(a,k)=>{ if(a&&!E.m[a]&&!E._x[a]) E._x[a]=k; };
+    Object.keys(E.m).forEach(k=>{
+      const rg=k.match(/^(\d{3,5})-(\d{3,5})$/); if(rg&&+rg[2]>+rg[1]&&+rg[2]-+rg[1]<=50) for(let n=+rg[1];n<=+rg[2];n++) ali(String(n),k);
+      const sp=k.match(/^(\S+)\s/); if(sp) ali(sp[1],k);
+      if(/\s/.test(k)) ali(k.replace(/\s+/g,''),k);   // «KLASS 01» → KLASS01
+      const lg=k.match(/^([A-Z]{0,3}\d{3,5}(?:-\d)?[A-Z]{0,3})-+\s*[A-Z]{3,}/); if(lg) ali(lg[1],k); }); }   // «1202-1-ESCRITORIO…» → 1202-1
+  // Prefijo del modelo de la OP (AC-S140150OL-OL → AC): decide entre las variantes de un modelo base «AC/IC-140150»
+  const pref=(String(mod==null?'':mod).toUpperCase().replace(/^#+/,'').match(/^([A-Z]{1,3})-/)||[])[1]||'';
   const busca=(v)=>{
     const M=String(v==null?'':v).toUpperCase().replace(/^#+/,'').replace(/\s+/g,''); if(!M) return null;
     const fm=M.match(/^F[A-Z]?-?(\d{3,5})(?:-([A-Z])\b)?/);
     if(fm){ const k=(fm[2]&&E.f['F'+fm[1]+'-'+fm[2]])?'F'+fm[1]+'-'+fm[2]:'F'+fm[1]; if(E.f[k]) return {tipo:'folio',clave:k,path:E.f[k]}; }
+    const sl=M.match(/^([A-Z0-9]+)\/([A-Z0-9]+)(-.+)$/);   // «AC/IC-140150» → AC-140150 / IC-140150 (primero la del modelo)
+    if(sl){ const vs=[sl[1]+sl[3],sl[2]+sl[3]]; if(pref===sl[2]) vs.reverse(); for(const x of vs){ const r=busca(x); if(r) return r; } }
     const base=M.replace(/-[A-Z0-9]$/,''), c=[M,base];
+    const mp=base.match(/^([A-Z]{2,3})-[A-Z]?(\d{4,6})/); if(mp) c.push(mp[1]+'-'+mp[2]);   // mampara: AC-S140150OL-OL → AC-140150
+    const lt=M.match(/^[A-Z]{0,3}(\d{3,5})-([A-Z])$/); if(lt) c.push(lt[1]+lt[2]);   // M527-D → 527D
+    if(/-\d[A-Z]$/.test(M)) c.push(M.replace(/(-\d)[A-Z]$/,'$1'));   // pieza 1202-1A → 1202-1
+    const wn=M.match(/^[A-Z]{3,}-(\d{3,5}[A-Z]?)$/); if(wn) c.push(wn[1]);   // BASE-911 → 911
     const nm=base.match(/^[A-Z_]{0,4}?(\d{3,5}(?:[A-Z]{1,2})?(?:-\d)?)$/); if(nm){ c.push(nm[1]); c.push(nm[1].replace(/[A-Z]+$/,'')); }
     for(let i=1;i<=4;i++) if(base.length>i+3 && /^[A-Z]+$/.test(base.slice(0,i)) && /^[A-Z]{3}/.test(base.slice(i))) c.push(base.slice(i));   // prefijo de color: SMCUBSETT-S150 → CUBSETT-S150
     for(const k of c) if(k&&E.m[k]) return {tipo:'modelo',clave:k,path:E.m[k]};
