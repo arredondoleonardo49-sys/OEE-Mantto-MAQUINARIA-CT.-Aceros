@@ -10,6 +10,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <!-- Imágenes de muebles (de las fichas técnicas y folios de ingenieria.lineaitalia.net) para el panel «Qué falta por cortar» -->
 <script src="assets/modelos/indice.js"></script>
+<script src="assets/especificaciones.js"></script>
 <!-- Pieza de lámina típica de cada ruta (cajón, canaletas, estructura AURA) para «Qué falta por producir — Troqueles» -->
 <script src="assets/piezas/indice.js"></script>
 <style>
@@ -886,6 +887,9 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 .prog-ruta{white-space:nowrap}
 .prog-exb{margin-left:6px;font-size:10px;padding:1px 7px;border-radius:999px;border:1px solid rgba(240,96,96,.35);background:transparent;color:var(--text3);cursor:pointer;opacity:.75}
 .prog-exb:hover{color:#f06060;background:rgba(240,96,96,.1);opacity:1}
+/* Enlace a la especificación del modelo o folio (ingenieria.lineaitalia.net) en el Programa del día */
+.esp-lnk{margin-left:7px;font-size:10px;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid rgba(74,158,255,.4);color:#4a9eff;text-decoration:none;white-space:nowrap;vertical-align:1px}
+.esp-lnk:hover{background:rgba(74,158,255,.14);color:#7cb8ff}
 .programa-row-done td{background:rgba(62,207,142,.06);color:var(--text3)}
 .programa-row-done td:first-child{background:rgba(62,207,142,.1)}
 .programa-table tbody tr:hover td{background:var(--bg3)}
@@ -4366,6 +4370,9 @@ function renderProgramaTable(rec){
   // Programa del CT: las OPs excluidas no se muestran; Líder e Ingeniería excluyen el modelo base desde su renglón
   const xf=progCtExclFn(rec), ctR=progIsCtRec(rec);
   const iRuta=ctR?rows[0].findIndex(h=>String(h).trim().toLowerCase()==='ruta'):-1;
+  // Enlace a la especificación del modelo o folio (ingenieria.lineaitalia.net) junto al Modelo, en todos los centros
+  const hdrL=(rows[0]||[]).map(h=>String(h).trim().toLowerCase());
+  const iModE=hdrL.findIndex(h=>/^modelo/.test(h)), iParE=hdrL.findIndex(h=>/^(parte|no\.? ?parte|descrip)/.test(h)), iRutaE=hdrL.indexOf('ruta');
   const ctOf=ctR?(rec.ct||PROGRAMA_MACHINE_CT[rec.machine]||''):'';
   // En Troqueles el botón guarda en la lista de Programación Troqueles (la misma de Nidos); en Est. Muebles, en la lista de la OEE
   const canExcl=ctR && !!currentUser && (currentUser.role==='lider'||currentUser.role==='ingeniero');
@@ -4435,6 +4442,10 @@ function renderProgramaTable(rec){
     if(cIdx===iRuta && canExcl && row[cIdx]!=null && String(row[cIdx]).trim()!==''){
       const v=String(row[cIdx]).trim(), vq=encodeURIComponent(v).replace(/'/g,'%27');
       return `<td class="prog-ruta">${esc(v)} <button type="button" class="prog-exb" title="${ctOf===PROG_TROQ_CT?`Marcar el modelo base ${esc(v)} fuera de Troqueles: sus OPs se quitan del programa y de lo proyectado; se guarda en la lista de Programación Troqueles (la misma de Nidos)`:`Excluir el modelo base ${esc(v)}: sus OPs se quitan del programa y de lo proyectado en el Dashboard, y ya no entran al subir el programa`}" onclick="progExclBase('${esc(ctOf)}',decodeURIComponent('${vq}'))">⊘ Excluir</button></td>`;
+    }
+    if(cIdx===iModE && row[cIdx]!=null && String(row[cIdx]).trim()!==''){
+      const lnk=especLinkHtml(row[cIdx],iParE>=0?row[iParE]:'',iRutaE>=0?row[iRutaE]:'');
+      return `<td>${esc(row[cIdx])}${lnk}</td>`;
     }
     return `<td>${row[cIdx]!=null&&row[cIdx]!==''?esc(row[cIdx]):''}</td>`;
   }).join('')}</tr>`;
@@ -6709,6 +6720,46 @@ function dashLaserPend(){
 }
 // Imagen del mueble para un modelo del programa (assets/modelos/<clave>.jpg, índice en assets/modelos/indice.js):
 //   especiales FA/FB/FC/FD-6779-B → folio F6779 · pieza 1003-B → 1003 · color NI105 / BLS175 → 105 / 175 · D149S → 149S
+// Especificación de un modelo o de un folio en ingenieria.lineaitalia.net (índice en assets/especificaciones.js, generado por
+// generar-especificaciones.ps1). Folio de especial (FA/FB/FC/FD-6779-B) → su especificación de folio (F6779-B o F6779);
+// modelo (1003-B, NI105, D149S, SMCUBSETT-S150…) → la especificación del modelo. Maquila (SKU de puros números) → el mueble de la parte.
+function especInfo(mod,parte,ruta){
+  const E=window.ESPECIFICACIONES; if(!E||!E.m||!E.f) return null;
+  // Claves extra: la especificación por rango («1041-1044» cubre 1041…1044) y la de nombre largo («1122 MINIMAMPARA…» → 1122)
+  if(!E._x){ E._x={}; Object.keys(E.m).forEach(k=>{
+    const rg=k.match(/^(\d{3,5})-(\d{3,5})$/); if(rg&&+rg[2]>+rg[1]&&+rg[2]-+rg[1]<=50) for(let n=+rg[1];n<=+rg[2];n++){ if(!E.m[n]&&!E._x[n]) E._x[n]=k; }
+    const sp=k.match(/^(\S+)\s/); if(sp&&!E.m[sp[1]]&&!E._x[sp[1]]) E._x[sp[1]]=k; }); }
+  const busca=(v)=>{
+    const M=String(v==null?'':v).toUpperCase().replace(/^#+/,'').replace(/\s+/g,''); if(!M) return null;
+    const fm=M.match(/^F[A-Z]?-?(\d{3,5})(?:-([A-Z])\b)?/);
+    if(fm){ const k=(fm[2]&&E.f['F'+fm[1]+'-'+fm[2]])?'F'+fm[1]+'-'+fm[2]:'F'+fm[1]; if(E.f[k]) return {tipo:'folio',clave:k,path:E.f[k]}; }
+    const base=M.replace(/-[A-Z0-9]$/,''), c=[M,base];
+    const nm=base.match(/^[A-Z_]{0,4}?(\d{3,5}(?:[A-Z]{1,2})?(?:-\d)?)$/); if(nm){ c.push(nm[1]); c.push(nm[1].replace(/[A-Z]+$/,'')); }
+    for(let i=1;i<=4;i++) if(base.length>i+3 && /^[A-Z]+$/.test(base.slice(0,i)) && /^[A-Z]{3}/.test(base.slice(i))) c.push(base.slice(i));   // prefijo de color: SMCUBSETT-S150 → CUBSETT-S150
+    for(const k of c) if(k&&E.m[k]) return {tipo:'modelo',clave:k,path:E.m[k]};
+    for(const k of c) if(k&&E._x[k]) return {tipo:'modelo',clave:E._x[k],path:E.m[E._x[k]]};
+    return null;
+  };
+  // Folio primero (un especial lleva la especificación del folio); luego el modelo base (Ruta) y el modelo
+  const M=String(mod==null?'':mod).trim();
+  let r=/^#?F[A-Z]?-?\d{3,5}/i.test(M)?busca(M):null;
+  if(!r && ruta) r=busca(ruta);
+  if(!r && !/^\d{6,}$/.test(M)) r=busca(M);
+  if(!r && parte && (/^\d{6,}$/.test(M)||!M)){
+    const P=String(parte).toUpperCase(), cs=[];
+    for(const m of P.matchAll(/\(([^)]+)\)/g)) cs.push(m[1].trim());
+    for(const m of P.matchAll(/\b[A-Z]{0,4}\d{3,5}[A-Z]{0,2}(?:-[A-Z0-9])?\b/g)) cs.push(m[0]);
+    for(const k of cs){ r=busca(k); if(r) break; }
+  }
+  return r;
+}
+// El PDF se abre en el navegador: /files/<ruta del archivo en base64> (sin descargarlo ni iniciar sesión)
+function especUrl(path){ const E=window.ESPECIFICACIONES; return ((E&&E.base)||'https://ingenieria.lineaitalia.net/files/')+encodeURIComponent(btoa(unescape(encodeURIComponent(path)))); }
+function especLinkHtml(mod,parte,ruta){
+  const r=especInfo(mod,parte,ruta); if(!r) return '';
+  const nom=r.tipo==='folio'?'del folio '+r.clave.replace(/^F/,'F-'):'del modelo '+r.clave;
+  return `<a class="esp-lnk" href="${especUrl(r.path)}" target="_blank" rel="noopener" title="Abrir la especificación ${escH(nom)} (ingenieria.lineaitalia.net)" onclick="event.stopPropagation()">📄 Esp.</a>`;
+}
 let _imgKeys=null;
 function modeloImgKey(mod){
   if(!mod||!window.MODELOS_IMG) return '';
