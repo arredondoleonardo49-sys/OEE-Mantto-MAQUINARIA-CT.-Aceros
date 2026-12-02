@@ -3711,10 +3711,40 @@ function pzGuardarMedida(rec,rIdx,largo,tipo){
   const I=pzInfo(rec,rIdx); if(!I.id||!(largo>0)) return;
   const prev=piezasMedidas.find(x=>x&&x.id===I.id);
   if(prev&&Number(prev.largo)===largo) return;
-  const row={id:I.id,modelo:I.modelo,parte:I.parte,dibujo:I.dibujo,tubular:tipo||I.tubular,largo,maquina:rec.machine,
+  // origen 'manual': medida del operador. La plataforma IGS Láser Tubo agrega las suyas (origen 'igs', largo medido del IGS)
+  // solo donde no hay medida o la que hay es suya: no pisa lo que se capturó a mano.
+  const row={id:I.id,modelo:I.modelo,parte:I.parte,dibujo:I.dibujo,tubular:tipo||I.tubular,largo,maquina:rec.machine,origen:'manual',
     updatedBy:currentUser?currentUser.name:'',updatedAt:new Date().toISOString()};
   piezasMedidas=piezasMedidas.filter(x=>x&&x.id!==I.id).concat(row); pzSaveLS();
   cloudUpsertRow('Piezas_Medidas',row);
+  pzProgramarRelleno();
+}
+// Cuando llega una medida nueva a la base (del IGS o de un operador): las OPs de GW1/GW2 que ya se marcaron cortadas sin
+// consumo (porque la pieza aún no tenía medida o el operador no la anotó) se llenan solas con largo × piezas, igual que al
+// marcarlas. Solo programas de los últimos PEND_ATRASO_DIAS días hábiles; no toca consumos capturados a mano ni notas.
+let _pzRelleno=0;
+function pzProgramarRelleno(){ clearTimeout(_pzRelleno); _pzRelleno=setTimeout(()=>{ try{ pzRellenarCortadas(); }catch(e){ console.warn('relleno de consumo',e); } },1500); }
+function pzRellenarCortadas(){
+  if(!currentUser||!piezasMedidas.length) return 0;
+  const hoy=todayStr(); let desde=hoy; for(let k=0;k<PEND_ATRASO_DIAS;){ desde=isoAddDays(desde,-1); const w=isoDow(desde); if(w!==0&&w!==6) k++; }
+  let total=0;
+  programaDia.filter(r=>r&&progIsTubRec(r)&&r.obsColIdx>=0&&String(r.fecha)>=desde&&String(r.fecha)<=hoy).forEach(rec=>{
+    if(!canCutProgramaRec(rec)) return;
+    const cortes=progCortesParse(rec.cortes), cd=rec.cortadoColIdx!=null?rec.cortadoColIdx:-1, n=Math.max(0,(rec.rows||[]).length-1);
+    let cambio=0;
+    for(let r=0;r<n;r++){
+      const row=rec.rows[r+1]; if(!row) continue;
+      if(!((cortes[r]&&cortes[r].on)||row[cd]===true)) continue;
+      if(progTubConsAuto(rec,r,true)) cambio++;
+    }
+    if(!cambio) return;
+    rec.updatedAt=new Date().toISOString(); progSave(rec); syncTubFromPrograma(rec.fecha,rec.machine); total+=cambio;
+  });
+  if(total){
+    try{ if(document.getElementById('page-registro')?.classList.contains('active')) renderProgramaDia(true); }catch(e){}
+    try{ progMsg(`✓ Consumo registrado solo en ${total} OP${total===1?'':'s'} ya cortada${total===1?'':'s'} (medida de la base${piezasMedidas.some(x=>x&&x.origen==='igs')?' / IGS':''})`); }catch(e){}
+  }
+  return total;
 }
 // Mantiene el registro de Aprovechamiento (uno por máquina y día) igual al consumo real del programa.
 // La explosión, la merma y lo demás que ya tenga el registro se respetan.
@@ -4411,9 +4441,9 @@ function renderProgramaTable(rec){
       const txt=(lam?progConsTextLam(x):progConsText(x))+(!lam&&x.auto?' · base':'');
       // Pieza que ya está en la base de medidas: se ve su largo; al marcar la OP como cortada el consumo se registra solo
       const bm=(!lam&&!x.has)?pzMedida(rec,rIdx):null;
-      const bmTip=bm?`Largo en la base de medidas: ${f3(bm.largo)} cm. Al marcar la OP como cortada, el consumo se registra solo.`:'';
+      const bmTip=bm?`Largo en la base de medidas${bm.origen==='igs'?' (medido del IGS en la plataforma Láser Tubo)':''}: ${f3(bm.largo)} cm. Al marcar la OP como cortada, el consumo se registra solo.`:'';
       if(canCut) return `<td class="prog-cons-td pc-cons"><button type="button" class="prog-cons-btn ${x.has?'has':''}${bm?' known':''}" title="${x.has?'Editar el consumo real de esta OP'+(lam?': '+esc(txt):''):(lam?'Registrar el consumo real: hojas completas y recortes':(bm?esc(bmTip)+' Clic para cambiarla.':'Registrar el largo de la pieza'))}" onclick="programaOpenConsumo('${rec.fecha}','${rec.machine}',${rIdx})">${x.has?esc(txt):(bm?`📏 ${f3(bm.largo)} cm`:'＋ Registrar')}</button>${x.c.note&&!x.has?`<span class="prog-cons-note" title="Nota anterior del archivo">${esc(x.c.note)}</span>`:''}</td>`;
-      return `<td class="prog-cons-td pc-cons">${x.has?`<span class="prog-cons-ro">${esc(txt)}</span>`:(x.c.note?`<span class="prog-cons-note">${esc(x.c.note)}</span>`:(bm?`<span class="prog-cons-note" title="${esc(bmTip)}">📏 ${f3(bm.largo)} cm (base)</span>`:''))}</td>`;
+      return `<td class="prog-cons-td pc-cons">${x.has?`<span class="prog-cons-ro">${esc(txt)}</span>`:(x.c.note?`<span class="prog-cons-note">${esc(x.c.note)}</span>`:(bm?`<span class="prog-cons-note" title="${esc(bmTip)}">📏 ${f3(bm.largo)} cm (${bm.origen==='igs'?'IGS':'base'})</span>`:''))}</td>`;
     }
     if(c.k==='com'){
       const cm=progComGet(rec,rIdx), canCom=progCanComentar(rec);
@@ -6438,6 +6468,7 @@ function loadFromCloud(){
     {name:'Piezas_Medidas', optional:true, assign:(d)=>{
       piezasMedidas=mergeRecordsById(piezasMedidas,(d||[]).filter(r=>r&&r.id).map(r=>({...r,largo:parseFloat(r.largo)||0})));
       pzSaveLS();
+      pzProgramarRelleno();   // medidas nuevas (p. ej. del IGS): llenan el consumo de las OPs ya cortadas
     }},
   ];
 
