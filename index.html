@@ -10933,6 +10933,20 @@ function tbTurno(turno){
     return {f:F[x.i],s:x.s,e:x.e,mn,est:nowT>=x.e?'pas':(nowT>=x.s?'cur':'fut'),lab:String(Math.round(x.s/60)%24)}; });
   return {sl,tot,el,rest:tot-el,frac:tot?el/tot:0,nowT};
 }
+// Operador de la máquina en el tablero: el del registro de hoy si es una cuenta de Operador. Si no (lo guardó un líder o
+// ingeniero), el operador que la tiene como máquina predeterminada (si es uno solo) o, si no, el último operador que la
+// capturó. Sin ninguno, no se muestra nombre: mejor nada que el de quien no la opera.
+function tbOperador(ct,m,recOp){
+  const N=s=>String(s==null?'':s).trim().toUpperCase(), v=String(recOp==null?'':recOp).trim();
+  const ops=(users||[]).filter(u=>u&&u.role==='operador'&&u.name), esOp=s=>!!N(s)&&ops.some(u=>N(u.name)===N(s));
+  if(!ops.length) return v==='–'?'':v;   // este equipo aún no tiene la lista de cuentas: lo que diga el registro
+  if(esOp(v)) return v;
+  const pd=ops.filter(u=>{ const d=rawDefaultMachine(u.id); return d&&d.machine===m; });
+  if(pd.length===1) return pd[0].name;
+  const ult=horaRecords.filter(r=>r&&r.ct===ct&&r.machine===m&&esOp(r.op)&&(!pd.length||pd.some(u=>N(u.name)===N(r.op))))
+    .sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')))[0];
+  return ult?String(ult.op).trim():'';
+}
 // Máquinas con hora por hora del CT: lo mismo que su tarjeta del Dashboard (meta, esperado a esta hora, ritmo) + paros
 function tbMaqHora(ct){
   const hoy=todayStr(), last={};
@@ -10953,7 +10967,7 @@ function tbMaqHora(ct){
     const mins=rec&&rec.updatedAt?Math.max(0,Math.round((Date.now()-new Date(rec.updatedAt).getTime())/60000)):null;
     const oee=records.filter(r=>r.ct===ct&&r.machine===m&&r.fecha===hoy).sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||''))).pop();
     const paros=safeParse(oee?oee.paros:'',[]).filter(p=>p&&p.motivo&&Number(p.min)>0).sort((a,b)=>Number(b.min)-Number(a.min));
-    return {m,nom:mNom(m),op:rec?String(rec.op||''):'',prog,meta,tot,dan,esperado,dif:tot-esperado,R,real,el:T.el,
+    return {m,nom:mNom(m),op:tbOperador(ct,m,rec?rec.op:''),prog,meta,tot,dan,esperado,dif:tot-esperado,R,real,el:T.el,
       cierre:real!=null?Math.round(tot+real*T.rest/60):null,sinCap,slots,mins,
       sinProd:!!(ult&&ult.fab!=null&&ult.fab===0&&!(cur&&cur.fab>0)),
       parosMin:oee?(Number(oee.parosNoProg)||0):0,motivo:paros.length?String(paros[0].motivo):''};
@@ -11060,7 +11074,7 @@ function tbCardMaq(x,falt){
   // poca producción que hacer, no porque la máquina vaya mal (Leonardo, 2026-11-30). Se muestra lo que produce, sin calificar.
   const porCap=!(x.prog>0);
   const con=x.meta>0&&!x.sinCap&&!porCap, ok=x.dif>=0, neuReal=porCap&&x.real!=null&&!x.sinCap&&x.tot>0;
-  const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Debajo del ritmo')):(porCap?'Sin programa hoy':'');
+  const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Debajo del ritmo')):'';   // sin programa: sin indicador (Leonardo, 2026-12-03)
   // Cómo se mide (con programa): programadas ÷ horas productivas = ritmo; × tiempo que ya pasó = lo que deberían llevar
   const cal=con&&x.R>0?`deberían llevar <b>${tbN(x.esperado)}</b> piezas a esta hora = ${fmtRitmo(x.R)} pzas/h × ${tbHM(x.el)}`
     :(neuReal?`Sin programa del día: no se mide contra la capacidad${x.meta>0?` · capacidad ${tbN(x.meta)} por turno`:''}`:'');
@@ -12045,7 +12059,7 @@ function liveSyncHoraAndParos(ctxOverride,soloSiCambio){
   const machine=ctxOverride?.machine ?? document.getElementById('reg-machine')?.value;
   const turno=ctxOverride?.turno ?? document.getElementById('reg-turno')?.value;
   const fecha=ctxOverride?.fecha ?? document.getElementById('reg-fecha')?.value;
-  const op=ctxOverride?.op ?? (document.getElementById('reg-op')?.value||'–');
+  const op=horaOpEfectivo(ctxOverride?.op ?? (document.getElementById('reg-op')?.value||'–'),ct,machine,turno,fecha);
   if(!ct||!machine||!turno||!fecha) return;
   // La cuadrícula en pantalla debe ser la de este turno; si no, leería datos de otra máquina/turno
   if(LASER_MAQUINAS_HORA.includes(machine) && _gridKey!==horaKey(ct,machine,turno,fecha)) return;
@@ -12231,6 +12245,18 @@ function horaRitmoRefresh(){
   if(r){ if(i>=0) ds[i]=r; else ds.push(r); } else if(i>=0) ds.splice(i,1);
   horaChart.update('none');
 }
+// Quién opera la máquina: un líder o ingeniero que corrige el hora por hora no se vuelve su operador. Si el campo
+// Operador trae su propio nombre (el que se pone solo) o está vacío, se conserva el operador que ya tenía el turno
+// (Leonardo, 2026-12-03: GW1 decía «LEONARDO ARREDONDO» y la opera Oscar).
+function horaOpEfectivo(op,ct,machine,turno,fecha){
+  const v=String(op==null?'':op).trim();
+  if(!currentUser||currentUser.role==='operador') return v||'–';
+  const mio=String(currentUser.name||'').trim().toUpperCase();
+  if(v&&v!=='–'&&v.toUpperCase()!==mio) return v;   // escribió el nombre de alguien más: ese es el operador
+  const prev=horaRecords.find(r=>r.id===getHoraStableId(ct,machine,turno,fecha))||records.find(r=>r.id===getOeeStableId(ct,machine,turno,fecha));
+  const p=prev?String(prev.op||'').trim():'';
+  return (p&&p!=='–'&&p.toUpperCase()!==mio)?p:(v||'–');
+}
 function saveHoraRecord(){
   if(!canCaptureHora()){
     console.warn('saveHoraRecord bloqueado: la cuenta no tiene permiso para capturar hora×hora.');
@@ -12240,7 +12266,7 @@ function saveHoraRecord(){
   const machine = document.getElementById('reg-machine').value;
   const turno = document.getElementById('reg-turno').value;
   const fecha = document.getElementById('reg-fecha').value || todayStr();
-  const op = document.getElementById('reg-op').value || '–';
+  const op = horaOpEfectivo(document.getElementById('reg-op').value, ct, machine, turno, fecha);
   const prot = protectHora(newestHoraRecord(ct,machine,turno,fecha), getHoraData(machine, turno), getHorasExtra(machine, turno), MAQUINAS_DIBUJO.includes(machine) ? getDibujos() : []);
   const data = prot.data;
   const extra = prot.extra;
