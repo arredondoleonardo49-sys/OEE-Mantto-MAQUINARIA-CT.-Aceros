@@ -560,161 +560,188 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 #page-dashboard:fullscreen #tb-board{display:flex}
 #page-dashboard:fullscreen>.topbar{position:fixed;top:0;left:0;right:0;z-index:30;opacity:0;transition:opacity .25s;background:rgba(10,14,20,.94);border-bottom:1px solid #1c2530}
 #page-dashboard:fullscreen>.topbar:hover{opacity:1}
-#tb-board{--tb-tx:#eef2f6;--tb-tx2:#a3afbd;--tb-tx3:#6f7c8b;--tb-gold:#d9a84a;--tb-green:#3ddc78;--tb-red:#f0645f;--tb-amber:#f6c343;
-  flex:1;min-height:0;flex-direction:column;gap:9px;padding:0 10px 8px;background:#0a0e14;color:var(--tb-tx);font-family:'IBM Plex Sans',sans-serif;overflow:hidden}
-#tb-board .tb-hdr{position:relative;height:98px;flex:none;display:flex;justify-content:center;align-items:center;border-bottom:1px solid #1c2530;margin:0 -10px;padding-top:4px}
-#tb-board .tb-ban{display:flex;align-items:center;gap:20px;border:2px solid var(--tb-gold);border-radius:6px;padding:5px 22px 7px;background:linear-gradient(180deg,#17130b,#0e0c08)}
+#tb-board{--tb-tx:#eef2f6;--tb-tx2:#a3afbd;--tb-tx3:#7c8a9a;--tb-gold:#d9a84a;--tb-green:#3ddc78;--tb-red:#fd7375;--tb-amber:#f8bd24;
+  --tb-l-tx:#1d2733;--tb-l-tx2:#5b6876;--tb-l-red:#c53030;--tb-l-green:#15803d;--tb-l-amber:#b45309;--tb-l-blue:#1d4ed8;
+  flex:1;min-height:0;flex-direction:column;gap:8px;padding:0 11px 9px;background:#0f1720;color:var(--tb-tx);font-family:'IBM Plex Sans',sans-serif;overflow:hidden}
+#tb-board .tb-hdr{position:relative;height:90px;flex:none;display:flex;justify-content:center;align-items:center;border-bottom:1px solid #1f2a36;margin:0 -11px;padding-top:2px}
+#tb-board .tb-ban{display:flex;align-items:center;gap:20px;border:2px solid var(--tb-gold);border-radius:6px;padding:4px 22px 6px;background:linear-gradient(180deg,#17130b,#0e0c08)}
 #tb-board .tb-ico{width:44px;height:36px;border-radius:5px;border:2px solid var(--tb-gold);background:linear-gradient(180deg,#e9bd5e,#c08a2c);display:flex;align-items:center;justify-content:center;flex:none}
 #tb-board .tb-ico svg{width:28px;height:28px}
 #tb-board .tb-tt{text-align:center;line-height:1}
 #tb-board .tb-tt small{display:block;font-family:'Oswald',sans-serif;font-weight:500;font-size:11.5px;letter-spacing:4.5px;color:var(--tb-gold);margin-bottom:2px}
-#tb-board .tb-tt b{display:block;font-family:'Oswald',sans-serif;font-weight:600;font-size:52px;letter-spacing:5px;background:linear-gradient(180deg,#fbe3a6 0%,#e5b457 50%,#b9842a 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-#tb-board .tb-clk{position:absolute;right:12px;top:30px;text-align:right}
+#tb-board .tb-tt b{display:block;font-family:'Oswald',sans-serif;font-weight:600;font-size:48px;letter-spacing:5px;background:linear-gradient(180deg,#fbe3a6 0%,#e5b457 50%,#b9842a 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+#tb-board .tb-clk{position:absolute;right:12px;top:22px;text-align:right}
 #tb-board .tb-clk b{display:block;font-weight:700;font-size:42px;letter-spacing:.5px;line-height:1}
 #tb-board .tb-clk span{font-size:9.5px;color:var(--tb-tx3)}
-#tb-board .tb-main{flex:1;min-height:0;display:grid;grid-template-columns:30% minmax(0,1fr);gap:14px}
+/* Dos columnas iguales: a la izquierda Mejora continua y debajo las máquinas (tarjetas claras); a la derecha Producción */
+#tb-board .tb-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:11px}
 #tb-board .tb-ttl{display:flex;align-items:center;gap:8px;font-family:'Oswald',sans-serif;font-weight:600;font-size:30px;letter-spacing:1.5px;line-height:1}
 #tb-board .tb-ttl::before{content:'';width:5px;height:30px;border-radius:2px;background:currentColor}
-#tb-board .tb-izq{background:#edf1f5;border-radius:8px;padding:14px 13px 8px;color:#1d2733;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#tb-board .tb-col{display:flex;flex-direction:column;gap:9px;min-height:0;min-width:0}
+#tb-board .tb-izq{flex:1;min-height:0;background:#eef2f6;border-radius:9px;padding:11px 13px 9px;color:var(--tb-l-tx);display:flex;flex-direction:column;overflow:hidden}
 #tb-board .tb-izq .tb-ttl{color:#1f4f6e}
-#tb-board .tb-tdt{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:14px 0 8px}
-#tb-board .tb-tdt b{font-size:15px;font-weight:700;white-space:nowrap}
-#tb-board .tb-tdt span{flex-basis:100%;font-size:9.5px;color:#5b6876}
-#tb-board .tb-tgrid{display:grid;grid-template-columns:128px minmax(0,1fr);gap:8px}
-#tb-board .tb-tbig{background:#fff;border:2px solid #cf3434;border-radius:7px;padding:10px 10px 11px}
-#tb-board .tb-tbig.ok{border-color:#1f8a4c}
-#tb-board .tb-tbig .n{display:flex;align-items:baseline;gap:7px}
-#tb-board .tb-tbig .n b{font-size:50px;font-weight:700;line-height:.95;color:#cf3434}
-#tb-board .tb-tbig.ok .n b{color:#1f8a4c}
-#tb-board .tb-tbig .n span{font-size:18px;font-weight:700;color:#1d2733}
-#tb-board .tb-tbig p{font-size:11.5px;font-weight:700;line-height:1.3;margin-top:8px}
-#tb-board .tb-tcnt{display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:5px;padding:9px 10px;margin-top:8px;font-size:10px;color:#5b6876}
-#tb-board .tb-tcnt b{font-size:14px;font-weight:700}
-#tb-board .tb-chips{display:grid;grid-template-columns:1fr;gap:4px;align-content:start}
-#tb-board .tb-chip{border:1.5px solid;border-radius:5px;padding:5px 9px;min-width:0;display:flex;align-items:center;gap:8px}
-#tb-board .tb-chip b{display:block;flex:1;min-width:0;font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:600;color:#1d2733;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-chip span{display:block;flex:none;font-size:10px;white-space:nowrap}
+#tb-board .tb-tdt{display:flex;align-items:baseline;gap:10px;margin:9px 0 7px;min-width:0}
+#tb-board .tb-tdt b{font-size:14px;font-weight:700;white-space:nowrap}
+#tb-board .tb-tdt span{margin-left:auto;font-size:9.5px;color:var(--tb-l-tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-trow{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:7px;flex:none}
+#tb-board .tb-tbig{background:#fff;border:2px solid var(--tb-l-red);border-radius:8px;padding:6px 11px 7px;min-width:0}
+#tb-board .tb-tbig.ok{border-color:var(--tb-l-green)}
+#tb-board .tb-tbig .n{display:flex;align-items:baseline;gap:6px}
+#tb-board .tb-tbig .n b{font-size:36px;font-weight:700;line-height:1;color:var(--tb-l-red)}
+#tb-board .tb-tbig.ok .n b{color:var(--tb-l-green)}
+#tb-board .tb-tbig .n span{font-size:15px;font-weight:700;color:#3b4654}
+#tb-board .tb-tbig p{font-size:10px;font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-tcnt{background:#fff;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0}
+#tb-board .tb-tcnt span{font-size:9.5px;color:var(--tb-l-tx2)}
+#tb-board .tb-tcnt b{font-size:24px;font-weight:700;line-height:1}
+#tb-board .tb-cv{position:relative;overflow:hidden;flex:1;min-height:0;margin-top:7px}
+#tb-board .tb-chips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-content:start}
+#tb-board .tb-chip{border:1.5px solid;border-radius:6px;padding:4px 7px 5px;min-width:0}
+#tb-board .tb-chip b{display:block;font-family:'IBM Plex Mono',monospace;font-size:12.5px;font-weight:700;color:var(--tb-l-tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+#tb-board .tb-chip span{display:block;font-size:9.5px;color:var(--tb-l-tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 #tb-board .tb-chip span strong{font-weight:700}
-#tb-board .tb-chip.c{background:#e6f5ec;border-color:#86cba0}#tb-board .tb-chip.c span{color:#1f8a4c}
-#tb-board .tb-chip.p{background:#fdf2e2;border-color:#d99a55}#tb-board .tb-chip.p span{color:#b5650d}
-#tb-board .tb-chip.s{background:#fde9e8;border-color:#e08a87}#tb-board .tb-chip.s span{color:#c62828}
-#tb-board .tb-chip.mas{background:#fff;border:1.5px dashed #b9c3cd;color:#5b6876;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
-#tb-board .tb-tvac{background:#fff;border-radius:7px;padding:16px;font-size:11px;color:#5b6876;text-align:center}
-#tb-board .tb-tbase{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;background:#fff;border-radius:7px;padding:10px 10px 10px 12px;margin-top:10px}
-#tb-board .tb-tbase>b{grid-column:1/-1;font-size:14px;font-weight:700;line-height:1.3;margin-bottom:4px}
-#tb-board .tb-tbase div{text-align:center}
-#tb-board .tb-tbase div strong{display:block;font-size:26px;font-weight:700;line-height:1.05}
-#tb-board .tb-tbase div span{font-size:9.5px;color:#5b6876}
-#tb-board .tb-tnote{margin-top:auto;padding-top:6px;font-size:8.5px;color:#8a96a3}
-#tb-board .tb-der{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
-#tb-board .tb-dh{display:flex;align-items:center;margin-top:5px}
-#tb-board .tb-dh .tb-jr{margin-left:auto;text-align:right;line-height:1.25}
-#tb-board .tb-dh .tb-jr b{font-size:11.5px}
-#tb-board .tb-dh .tb-jr span{display:block;font-size:9.5px;color:var(--tb-tx3)}
-#tb-board .tb-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-#tb-board .tb-kp{border:1.5px solid #2a3644;border-radius:6px;padding:8px 10px 7px;text-align:center;background:#111a24;min-width:0}
-#tb-board .tb-kp small{display:block;font-size:9px;font-weight:700;letter-spacing:1px;color:#8cc6ff}
-#tb-board .tb-kp b{font-size:24px;font-weight:700;line-height:1.2;white-space:nowrap}
-#tb-board .tb-kp b u{text-decoration:none;font-size:14px;margin-left:5px}
-#tb-board .tb-kp span{display:block;font-size:8.5px;color:var(--tb-tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-kp.meta{border-color:#4596f5;background:#102034}
-#tb-board .tb-kp.ok{border-color:#25a35c;background:#0e2216}#tb-board .tb-kp.ok small{color:#4fe08a}
-#tb-board .tb-kp.bad{border-color:#d64541;background:#2a1011}#tb-board .tb-kp.bad small{color:#ff8a86}
-#tb-board .tb-bnr{display:flex;align-items:center;gap:14px;border:1.5px solid;border-radius:7px;padding:8px 18px 9px;min-width:0}
-#tb-board .tb-bnr .t{min-width:0}
-#tb-board .tb-bnr .t b{display:block;font-size:24px;font-weight:700;line-height:1.15}
-#tb-board .tb-bnr .t p{font-size:11.5px;font-weight:700;margin-top:4px}
-#tb-board .tb-bnr .t span{display:block;font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-bnr .d{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
-#tb-board .tb-bnr .d .r{display:flex;align-items:baseline;gap:14px}
-#tb-board .tb-bnr .d small{font-size:11.5px;font-weight:700;letter-spacing:.3px;margin-top:3px}
-#tb-board .tb-bnr .d i{font-style:normal;font-size:38px;font-weight:700}
-#tb-board .tb-bnr .d b{font-size:52px;font-weight:700;line-height:1}
-#tb-board .tb-bnr .d u{text-decoration:none;font-size:18px;font-weight:700}
-#tb-board .tb-bnr.amb{background:#3d2d0b;border-color:#d79d22}#tb-board .tb-bnr.amb .d,#tb-board .tb-bnr.amb .t span{color:var(--tb-amber)}
-#tb-board .tb-bnr.grn{background:#0e2616;border-color:#25a35c}#tb-board .tb-bnr.grn .d,#tb-board .tb-bnr.grn .t span{color:var(--tb-green)}
-#tb-board .tb-bnr.red{background:#331213;border-color:#d64541}#tb-board .tb-bnr.red .d,#tb-board .tb-bnr.red .t span{color:var(--tb-red)}
-#tb-board .tb-bnr.neu{background:#121a23;border-color:#2a3644}#tb-board .tb-bnr.neu .d,#tb-board .tb-bnr.neu .t span{color:var(--tb-tx2)}
-#tb-board .tb-maqs{display:grid;gap:9px;height:150px;flex:none}
-#tb-board .tb-mq{border:1.5px solid;border-radius:7px;padding:9px 11px 6px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
-#tb-board .tb-mq.ok{background:#0e1712;border-color:#25a35c}
-#tb-board .tb-mq.bad{background:#180f10;border-color:#d64541}
-#tb-board .tb-mq.neu{background:#0f151c;border-color:#1f2a35}
+#tb-board .tb-chip.c{background:#e6f5ec;border-color:var(--tb-l-green)}#tb-board .tb-chip.c span strong{color:var(--tb-l-green)}
+#tb-board .tb-chip.p{background:#fdf5e1;border-color:var(--tb-l-amber)}#tb-board .tb-chip.p span strong{color:var(--tb-l-amber)}
+#tb-board .tb-chip.s{background:#fdecec;border-color:var(--tb-l-red)}#tb-board .tb-chip.s span strong{color:var(--tb-l-red)}
+#tb-board .tb-tvac{background:#fff;border-radius:8px;padding:16px;font-size:11px;color:var(--tb-l-tx2);text-align:center}
+/* Máquinas: tarjeta clara con borde verde (al ritmo) o rojo (debajo); neutra sin programa. Con 3 o más, versión compacta. */
+#tb-board .tb-maqs{flex:none;display:flex;flex-direction:column;gap:9px}
+#tb-board .tb-mq{height:180px;flex:none;background:#eef2f6;color:var(--tb-l-tx);border:2.5px solid #b9c3cd;border-radius:9px;padding:7px 13px 4px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+#tb-board .tb-mq.ok{border-color:var(--tb-l-green)}
+#tb-board .tb-mq.bad{border-color:var(--tb-l-red)}
 #tb-board .tb-mq .a{display:flex;align-items:center;gap:7px;min-width:0}
-#tb-board .tb-mq .a b{font-size:14px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-pill{font-size:8px;font-weight:700;padding:1px 7px;border-radius:4px;white-space:nowrap}
-#tb-board .tb-pill.on{background:#1d7a45;color:#dfffea}
-#tb-board .tb-pill.off{background:#a52a2a;color:#ffe2e2}
-#tb-board .tb-pill.na{background:#2a3440;color:var(--tb-tx2)}
-#tb-board .tb-mq .a .st{margin-left:auto;font-size:10.5px;font-weight:700;white-space:nowrap}
-#tb-board .tb-mq .b{display:flex;align-items:flex-end;gap:14px;margin-top:3px}
-#tb-board .tb-mq .b div{line-height:1}
-#tb-board .tb-mq .b strong{font-size:27px;font-weight:700}
-#tb-board .tb-mq .b em{font-style:normal;font-size:18px;font-weight:700;color:var(--tb-tx2)}
-#tb-board .tb-mq .b span{display:block;font-size:8px;color:var(--tb-tx3);margin-top:3px}
+#tb-board .tb-mq .a b{font-size:18px;font-weight:700;letter-spacing:.2px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-pill{font-size:10px;font-weight:700;padding:2px 9px;border-radius:10px;white-space:nowrap;flex:none}
+#tb-board .tb-pill.on{background:#dcf3e4;color:var(--tb-l-green)}
+#tb-board .tb-pill.off{background:#fde2e2;color:var(--tb-l-red)}
+#tb-board .tb-pill.na{background:#dde3ea;color:var(--tb-l-tx2)}
+#tb-board .tb-pill.op{background:#fff;border:1.5px solid #3b4654;color:var(--tb-l-tx);padding:1px 9px}
+#tb-board .tb-mq .a .st{margin-left:auto;font-size:13px;font-weight:700;white-space:nowrap}
+#tb-board .tb-mq .a .st.up{color:var(--tb-l-green)}#tb-board .tb-mq .a .st.dn{color:var(--tb-l-red)}#tb-board .tb-mq .a .st.neu{color:var(--tb-l-tx2)}
+#tb-board .tb-mq .b{display:flex;align-items:flex-end;gap:20px;margin-top:1px;min-width:0}
+#tb-board .tb-mq .b div{line-height:1;min-width:0}
+#tb-board .tb-mq .b strong{font-size:38px;font-weight:700}
+#tb-board .tb-mq .b em{font-style:normal;font-size:26px;font-weight:700}
+#tb-board .tb-mq .b .mt em{color:var(--tb-l-blue)}
+#tb-board .tb-mq .b span{display:block;font-size:10.5px;color:var(--tb-l-tx2);margin-top:2px;white-space:nowrap}
 #tb-board .tb-mq .b .dl{margin-left:auto;text-align:right}
-#tb-board .tb-mq .b .dl strong{font-size:25px}
-#tb-board .tb-mq .inf{font-size:8.5px;color:var(--tb-tx3);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-mq .inf+.inf{margin-top:1px}
-#tb-board .tb-mq .inf.cal{color:var(--tb-tx2)}
-#tb-board .tb-mq .inf.cal b{color:var(--tb-tx);font-weight:700}
-#tb-board .tb-mq .inf b{color:var(--tb-tx2);font-weight:500}
-#tb-board .tb-ch{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin-top:6px;flex:1;min-height:0}
-#tb-board .tb-ch .sl{display:flex;flex-direction:column;min-height:0}
-#tb-board .tb-ch .v{font-size:9.5px;font-weight:700;text-align:center;height:14px;white-space:nowrap}
-#tb-board .tb-ch .v.m{color:var(--tb-tx3)}
-#tb-board .tb-ch .bx{flex:1;position:relative;min-height:18px}
-#tb-board .tb-ch .bx.fu{background:#1a222c;border-radius:2px}
-#tb-board .tb-ch .bx i{position:absolute;left:0;right:0;bottom:0;border-radius:3px 3px 0 0}
-#tb-board .tb-ch .bx i.g{background:#4ade80}
-#tb-board .tb-ch .bx i.n{background:#6ea8f5}
-#tb-board .tb-ch .bx .rq{position:absolute;left:-2px;right:-2px;height:0;border-top:2px dashed rgba(246,195,67,.95);z-index:1;pointer-events:none}
-#tb-board .tb-ch .bx .rq.av{border-top-color:rgba(255,255,255,.6)}
+#tb-board .tb-mq .b .dl strong{font-size:31px}
+#tb-board .tb-mq .b .dl span{font-weight:700}
+#tb-board .dl.up strong,#tb-board .dl.up span{color:var(--tb-l-green)}
+#tb-board .dl.dn strong,#tb-board .dl.dn span{color:var(--tb-l-red)}
+#tb-board .dl.eq strong,#tb-board .dl.neu strong{color:var(--tb-l-tx)}
+#tb-board .tb-pb{position:relative;height:7px;border-radius:4px;background:#d5dde6;margin:6px 0 4px;flex:none}
+#tb-board .tb-pb i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--tb-l-green)}
+#tb-board .tb-mq.bad .tb-pb i{background:var(--tb-l-red)}
+#tb-board .tb-mq.neu .tb-pb i{background:#8a96a3}
+#tb-board .tb-pb u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:1px;background:#111827}
+#tb-board .tb-mq .inf{font-size:10px;color:var(--tb-l-tx2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-mq .inf b{color:var(--tb-l-tx);font-weight:700}
 #tb-board .tb-mq .inf.lgw{display:flex;align-items:center;gap:10px}
 #tb-board .tb-mq .inf.lgw>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-mq .lg{margin-left:auto;flex:none;display:flex;align-items:center;gap:5px;color:var(--tb-tx2)}
-#tb-board .tb-mq .lg i{display:inline-block;width:14px;border-top:2px dashed rgba(246,195,67,.95)}
-#tb-board .tb-mq .lg i.av{border-top-color:rgba(255,255,255,.6)}
-#tb-board .tb-ch .bx i.r{background:#f47171}
-#tb-board .tb-ch .bx i.cur{opacity:.5}
-#tb-board .tb-ch .x{font-size:8px;color:var(--tb-tx3);text-align:center;margin-top:3px}
+#tb-board .tb-mq .inf.lgw>span:first-child i{font-style:normal;margin-left:12px}
+#tb-board .tb-mq .lg{margin-left:auto;flex:none;display:flex;align-items:center;gap:5px;color:var(--tb-l-tx2)}
+#tb-board .tb-mq .lg i{display:inline-block;width:14px;border-top:2px dashed #e0893a}
+#tb-board .tb-mq .lg i.av{border-top-color:#64748b}
+#tb-board .tb-ch{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin-top:3px;flex:1;min-height:0}
+#tb-board .tb-ch .sl{display:flex;flex-direction:column;min-height:0}
+#tb-board .tb-ch .v{font-size:10px;font-weight:700;text-align:center;height:13px;line-height:13px;white-space:nowrap;color:var(--tb-l-tx)}
+#tb-board .tb-ch .v.m{color:var(--tb-l-tx2)}
+#tb-board .tb-ch .bx{flex:1;position:relative;min-height:14px}
+#tb-board .tb-ch .bx.fu::after{content:'';position:absolute;left:0;right:0;bottom:0;height:55%;background:#dde3ea;border-radius:3px}
+#tb-board .tb-ch .bx.cu{border:1.5px solid #2f5fd0;border-radius:2px}
+#tb-board .tb-ch .bx.nx,#tb-board .tb-ch .bx.nc{border:1.5px solid #e59a9a;border-radius:2px;background:repeating-linear-gradient(-45deg,#f6cfcf 0 4px,#fdecec 4px 8px)}
+#tb-board .tb-ch .bx.nx.n,#tb-board .tb-ch .bx.nc{border-color:#b9c3cd;background:repeating-linear-gradient(-45deg,#dce2e9 0 4px,#eef2f6 4px 8px)}
+#tb-board .tb-ch .bx.nx::before{content:'✕';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--tb-l-red)}
+#tb-board .tb-ch .bx.nx.n::before{color:#8a96a3}
+#tb-board .tb-ch .bx i{position:absolute;left:0;right:0;bottom:0;border-radius:3px 3px 0 0}
+#tb-board .tb-ch .bx i.g{background:var(--tb-l-green)}
+#tb-board .tb-ch .bx i.r{background:var(--tb-l-red)}
+#tb-board .tb-ch .bx i.n{background:#6b8fc7}
+#tb-board .tb-ch .bx i.cur{opacity:.55}
+#tb-board .tb-ch .bx .rq{position:absolute;left:-2px;right:-2px;height:0;border-top:2px dashed #e0893a;z-index:1;pointer-events:none}
+#tb-board .tb-ch .bx .rq.av{border-top-color:#64748b}
+#tb-board .tb-ch .x{font-size:9px;color:var(--tb-l-tx2);text-align:center;margin-top:2px;line-height:1}
+#tb-board .tb-maqs.n3 .tb-mq{height:124px;padding-top:5px}
+#tb-board .tb-maqs.n3 .tb-mq .a b{font-size:15px}
+#tb-board .tb-maqs.n3 .tb-mq .b strong{font-size:27px}
+#tb-board .tb-maqs.n3 .tb-mq .b em{font-size:19px}
+#tb-board .tb-maqs.n3 .tb-mq .b .dl strong{font-size:23px}
+#tb-board .tb-maqs.n3 .tb-mq .b span{font-size:9px}
+#tb-board .tb-maqs.n3 .tb-mq .inf.cal{display:none}
+#tb-board .tb-maqs.n3 .tb-pb{margin:4px 0 2px;height:6px}
 #tb-board .tb-cier{margin-top:7px;display:flex;flex-direction:column;gap:5px;min-height:0;overflow:hidden}
-#tb-board .tb-cier div{display:flex;align-items:center;gap:8px;background:#121a23;border:1px solid #1f2a35;border-radius:6px;padding:5px 9px;font-size:11px}
+#tb-board .tb-cier div{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #d5dde6;border-radius:6px;padding:5px 9px;font-size:11px}
 #tb-board .tb-cier div b{font-size:12px;white-space:nowrap}
-#tb-board .tb-cier div span{margin-left:auto;font-size:10px;color:var(--tb-tx3);white-space:nowrap}
-#tb-board .tb-cier div em{font-style:normal;font-size:10px;font-weight:700;color:var(--tb-amber);white-space:nowrap}
-#tb-board .tb-cier div em.ok{color:var(--tb-green)}
-#tb-board .tb-falta{background:#10161d;border:1px solid #1d2731;border-radius:7px;padding:9px 11px 4px;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#tb-board .tb-cier div span{margin-left:auto;font-size:10px;color:var(--tb-l-tx2);white-space:nowrap}
+#tb-board .tb-cier div em{font-style:normal;font-size:10px;font-weight:700;color:var(--tb-l-amber);white-space:nowrap}
+#tb-board .tb-cier div em.ok{color:var(--tb-l-green)}
+/* Columna derecha: Producción */
+#tb-board .tb-der{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+#tb-board .tb-dh{display:flex;align-items:center;margin-top:3px}
+#tb-board .tb-dh .tb-jr{margin-left:auto;text-align:right;line-height:1.25}
+#tb-board .tb-dh .tb-jr b{font-size:12px}
+#tb-board .tb-dh .tb-jr span{display:block;font-size:10px;color:var(--tb-tx2)}
+#tb-board .tb-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+#tb-board .tb-kp{border:1.5px solid #8fa2b5;border-radius:7px;padding:6px 8px 6px;text-align:center;background:#121a23;min-width:0}
+#tb-board .tb-kp small{display:block;font-size:9px;font-weight:700;letter-spacing:2px;color:#c9d3de}
+#tb-board .tb-kp b{font-size:27px;font-weight:700;line-height:1.15;white-space:nowrap}
+#tb-board .tb-kp b u{text-decoration:none;font-size:14px;margin-left:5px}
+#tb-board .tb-kp span{display:block;font-size:9px;color:#c9d3de;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-kp.meta{background:#0f2330}#tb-board .tb-kp.meta small{color:#7cc0ff}
+#tb-board .tb-kp.ok small{color:#4fe08a}
+#tb-board .tb-kp.bad{background:#2a1418}#tb-board .tb-kp.bad small{color:#ff7a5c}
+#tb-board .tb-bnr{display:flex;align-items:center;gap:14px;border:2px solid;border-radius:9px;padding:7px 18px 8px;min-width:0}
+#tb-board .tb-bnr .t{min-width:0}
+#tb-board .tb-bnr .t b{display:block;font-size:26px;font-weight:700;line-height:1.15}
+#tb-board .tb-bnr .t p{font-size:12.5px;font-weight:700;margin-top:3px}
+#tb-board .tb-bnr .t span{display:block;font-size:12.5px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-bnr .d{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
+#tb-board .tb-bnr .d .r{display:flex;align-items:baseline;gap:12px}
+#tb-board .tb-bnr .d small{font-size:11.5px;font-weight:700;letter-spacing:.3px;margin-top:3px}
+#tb-board .tb-bnr .d i{font-style:normal;font-size:36px;font-weight:700}
+#tb-board .tb-bnr .d b{font-size:48px;font-weight:700;line-height:1}
+#tb-board .tb-bnr .d u{text-decoration:none;font-size:17px;font-weight:700}
+#tb-board .tb-bnr.amb{background:#3d2d0b;border-color:var(--tb-amber)}#tb-board .tb-bnr.amb .d{color:var(--tb-amber)}
+#tb-board .tb-bnr.grn{background:#0f2a1a;border-color:var(--tb-green)}#tb-board .tb-bnr.grn .d{color:var(--tb-green)}
+#tb-board .tb-bnr.red{background:#4a1d22;border-color:var(--tb-red)}#tb-board .tb-bnr.red .d{color:var(--tb-red)}
+#tb-board .tb-bnr.neu{background:#121a23;border-color:#8fa2b5}#tb-board .tb-bnr.neu .d,#tb-board .tb-bnr.neu .t span{color:var(--tb-tx2)}
+#tb-board .tb-falta{background:#17222e;border-radius:9px;padding:9px 13px 6px;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 #tb-board .tb-falta .h{display:flex;align-items:baseline;gap:10px}
-#tb-board .tb-falta .h b{font-size:17px;font-weight:700;white-space:nowrap}
-#tb-board .tb-falta .h span{margin-left:auto;font-size:10.5px;color:var(--tb-tx2);white-space:nowrap}
-#tb-board .tb-fr{display:grid;grid-template-columns:2.4fr .9fr 1.05fr 1.5fr;align-items:center;gap:10px;padding:4px 0;border-top:1px solid #1a232d;font-size:13px;min-width:0}
-#tb-board .tb-fr.hd{border-top:0;padding:4px 0 3px;font-size:9.5px;color:var(--tb-tx3);border-bottom:1px solid #1a232d}
+#tb-board .tb-falta .h b{font-size:18px;font-weight:700;white-space:nowrap}
+#tb-board .tb-falta .h span{margin-left:auto;font-size:10.5px;color:var(--tb-tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-fr{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1fr) minmax(0,.85fr) minmax(0,.6fr) minmax(0,1.15fr);align-items:center;gap:10px;padding:4px 0;border-top:1px solid #243140;font-size:13px;min-width:0}
+#tb-board .tb-fr.hd{border-top:0;padding:5px 0 4px;font-size:10px;font-weight:700;color:var(--tb-tx2);border-bottom:1px solid #243140}
+#tb-board .tb-fr.hd .fa{color:var(--tb-tx2);text-align:right}
 #tb-board .tb-fv{position:relative;flex:1;min-height:0;overflow:hidden}
 #tb-board .tb-run{animation:tbUp var(--tbd,30s) linear infinite}
-#tb-board .tb-cv{position:relative;overflow:hidden;height:372px}
 #tb-board .tb-fset>.tb-fr:first-child{border-top:0}
 @keyframes tbUp{from{transform:translateY(0)}to{transform:translateY(-50%)}}
 #tb-board .tb-fr .mo{display:flex;align-items:center;gap:12px;min-width:0}
 #tb-board .tb-fr .mo>div{min-width:0}
 #tb-board .tb-th{width:68px;height:50px;border-radius:4px;background:#fff;object-fit:contain;flex:none}
 #tb-board .tb-th.et{display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:700;color:#475463;background:#e8edf1;text-align:center;overflow:hidden;overflow-wrap:anywhere;line-height:1.1}
-#tb-board .tb-fr .mo b{display:block;font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-fr .mo b{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tb-board .tb-fr .mo span{display:block;font-size:10.5px;color:var(--tb-tx3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tb-board .tb-fr .mo span.at{color:#ff8a86}
-#tb-board .tb-fr .mn{font-size:12.5px;font-weight:500;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-fr .fa{font-weight:700;color:var(--tb-amber);white-space:nowrap}
-#tb-board .tb-fr .fa.r{color:#ff7a75}
+#tb-board .tb-fr .mn{font-size:12.5px;font-weight:600;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-fr .fa{text-align:right;white-space:nowrap;line-height:1.1}
+#tb-board .tb-fr .fa b{display:block;font-size:15px;font-weight:700;color:var(--tb-amber)}
+#tb-board .tb-fr .fa.r b{color:#ff7a75}
+#tb-board .tb-fr .fa small{display:block;font-size:9.5px;color:var(--tb-tx3)}
+#tb-board .tb-fr .ti{font-size:13.5px;font-weight:700;white-space:nowrap}
+#tb-board .tb-fr .ti.no{color:var(--tb-tx3);font-weight:500}
 #tb-board .tb-fr .mt{font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tb-board .tb-sm{display:inline-block;background:#6b2a0c;border:1px solid #a4471a;color:#ffb27a;font-size:10px;font-weight:700;padding:1px 9px;border-radius:10px}
+#tb-board .tb-sm{display:inline-block;background:#3a2a0c;color:#f6b73c;font-size:10px;font-weight:700;padding:2px 9px;border-radius:10px}
+#tb-board .tb-falta .ft{flex:none;padding-top:5px;font-size:10.5px;color:var(--tb-tx2)}
 #tb-board .tb-fok{padding:18px 0;text-align:center;color:var(--tb-green);font-size:13px;font-weight:600}
 #tb-board .tb-fok.neu{color:var(--tb-tx3)}
-#tb-board .tb-bot{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-#tb-board .tb-bc{background:#10161d;border:1px solid #1d2731;border-radius:7px;padding:7px 12px 6px;min-width:0}
-#tb-board .tb-bc small{display:block;font-size:9.5px;color:var(--tb-tx2)}
-#tb-board .tb-bc b{font-size:25px;font-weight:700;line-height:1.25;white-space:nowrap}
-#tb-board .tb-bc b u{text-decoration:none;font-size:13.5px;margin-left:6px}
-#tb-board .tb-bc span{display:block;font-size:8.5px;color:var(--tb-tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tb-board .tb-bot{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:9px}
+#tb-board .tb-bc{background:#17222e;border:2px solid #2a3644;border-radius:9px;padding:6px 12px 5px;min-width:0}
+#tb-board .tb-bc small{display:block;font-size:10px;color:var(--tb-tx2)}
+#tb-board .tb-bc b{font-size:27px;font-weight:700;line-height:1.2;white-space:nowrap}
+#tb-board .tb-bc b u{text-decoration:none;font-size:14px;margin-left:6px}
+#tb-board .tb-bc span{display:block;font-size:9px;color:var(--tb-tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:1100px){
   #page-dashboard:fullscreen .content{grid-template-columns:1fr}
   #page-dashboard:fullscreen #ct-cards,#page-dashboard:fullscreen #dash-hora-card,#page-dashboard:fullscreen #dash-chart-card,#page-dashboard:fullscreen .content>.ct-section{grid-column:1;grid-row:auto}
@@ -11004,13 +11031,17 @@ function tbCtProg(ct){
 function tbChart(slots,neutro,ref){
   const lin=s=>neutro?((ref>0&&s.mn)?ref*s.mn/60:0):(s.req||0);
   const mx=Math.max(1,...slots.map(s=>Math.max(s.fab||0,lin(s))))*1.3;
+  // Formato Carpintería: hora futura en gris, hora en curso con recuadro azul, hora pasada sin producción rayada con ✕
+  // (roja solo si había ritmo que cumplir; gris si la máquina no tiene programa) y hora sin captura rayada sin ✕
   return `<div class="tb-ch">${slots.map(s=>{
-    let bar='', lab='', fu=false;
-    if(s.est==='fut') fu=true;
-    else if(s.est==='cur'){ if(s.fab>0){ bar=`<i class="${neutro?'n':'g'} cur" style="height:${s.fab/mx*100}%"></i>`; lab=`<span style="color:var(--tb-tx3)">${s.fab}…</span>`; } else fu=true; }
-    else { const v=s.fab||0; if(v>0) bar=`<i class="${neutro?'n':(s.req>0&&v<Math.round(s.req)?'r':'g')}" style="height:${v/mx*100}%"></i>`; lab=s.fab==null?'':String(v); }
+    let bar='', lab='', cls='';
+    if(s.est==='fut') cls=' fu';
+    else if(s.est==='cur'){ cls=' cu'; if(s.fab>0){ bar=`<i class="${neutro?'n':'g'} cur" style="height:${s.fab/mx*100}%"></i>`; lab=`${s.fab}…`; } }
+    else { const v=s.fab;
+      if(v>0){ bar=`<i class="${neutro?'n':(s.req>0&&v<Math.round(s.req)?'r':'g')}" style="height:${v/mx*100}%"></i>`; lab=String(v); }
+      else cls=v===0?((neutro||!(s.req>0))?' nx n':' nx'):' nc'; }
     const l=lin(s), rq=l>0?`<span class="rq${neutro?' av':''}" style="bottom:${l/mx*100}%"></span>`:'';
-    return `<div class="sl"><div class="v">${lab}</div><div class="bx${fu?' fu':''}">${bar}${rq}</div><div class="x">${s.lab}</div></div>`; }).join('')}</div>`;
+    return `<div class="sl"><div class="v${s.est==='cur'?' m':''}">${lab}</div><div class="bx${cls}">${bar}${rq}</div><div class="x">${s.lab}</div></div>`; }).join('')}</div>`;
 }
 const tbLeyenda=(txt,av)=>`<span class="lg"><i class="${av?'av':''}"></i>${txt}</span>`;
 // Horas y minutos (445 → «7 h 25»)
@@ -11018,26 +11049,30 @@ const tbHM=min=>{ min=Math.max(0,Math.round(min)); const h=Math.floor(min/60), m
 // Lo que le falta a una máquina (o al centro) contra lo que debería llevar a esta hora NO es atraso: atraso es solo lo de
 // días anteriores sin hacer. Es faltante de corte (Laser), de procesar (Troqueles) o por producir (Estructura).
 const TB_FALT={LASER:'faltante de corte',TROQUELES:'faltante de procesar'};
-const tbDif=(dif,falt)=>{ const ok=dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
-  return `<div class="dl"><strong style="color:${col}">${dif>0?'↑ +':(dif<0?'↓ ':'')}${tbN(Math.abs(dif))}</strong><span>${dif>0?'adelanto a esta hora':(dif<0?escH(falt)+' a esta hora':'al corriente a esta hora')}</span></div>`; };
+const tbDif=(dif,falt)=>`<div class="dl ${dif>0?'up':(dif<0?'dn':'eq')}"><strong>${dif>0?'↑ +':(dif<0?'↓ ':'')}${tbN(Math.abs(dif))}</strong><span>${dif>0?'adelanto a esta hora':(dif<0?escH(falt)+' a esta hora':'al corriente a esta hora')}</span></div>`;
+// Barra de avance (formato Carpintería): lo hecho contra lo programado y una marca donde deberían ir a esta hora
+const tbBarra=(hecho,meta,deben)=>meta>0?`<div class="tb-pb"><i style="width:${Math.min(100,hecho/meta*100).toFixed(1)}%"></i>${deben!=null?`<u style="left:${Math.min(100,deben/meta*100).toFixed(1)}%"></u>`:''}</div>`:'';
+const tbVerbo=falt=>/corte/.test(falt)?'cortadas':(/procesar/.test(falt)?'procesadas':'producidas');
 function tbCardMaq(x,falt){
   const hace=x.mins==null?'':(x.mins<60?x.mins+' min':Math.floor(x.mins/60)+' h '+String(x.mins%60).padStart(2,'0'));
   const pill=x.sinCap?['na','Sin captura']:(x.mins!=null&&x.mins>75?['na','Sin captura · '+hace]:(x.sinProd?['off','● Sin producción']:['on','En funcionamiento']));
   // Solo se mide «a esta hora» contra lo PROGRAMADO. Sin programa, la capacidad no es meta: el ritmo bajo es porque hay
   // poca producción que hacer, no porque la máquina vaya mal (Leonardo, 2026-11-30). Se muestra lo que produce, sin calificar.
   const porCap=!(x.prog>0);
-  const con=x.meta>0&&!x.sinCap&&!porCap, ok=x.dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
+  const con=x.meta>0&&!x.sinCap&&!porCap, ok=x.dif>=0, neuReal=porCap&&x.real!=null&&!x.sinCap&&x.tot>0;
   const st=con?(x.tot>=x.meta?'Meta cumplida':(ok?'Al ritmo':'Debajo del ritmo')):(porCap?'Sin programa hoy':'');
-  const inf=[x.op?escH(x.op):'',`Paros ${tbN(x.parosMin)} min`,x.motivo?`<b>¿Por qué? ${escH(x.motivo)}</b>`:''].filter(Boolean).join(' · ');
   // Cómo se mide (con programa): programadas ÷ horas productivas = ritmo; × tiempo que ya pasó = lo que deberían llevar
-  const cal=con&&x.R>0?[`A esta hora deberían llevar <b>${tbN(x.esperado)}</b> = ${fmtRitmo(x.R)} pzas/h × ${tbHM(x.el)}`,
-      x.real!=null?`real ${fmtRitmo(x.real)} pzas/h`:'',x.cierre!=null?`al cierre ≈ ${tbN(x.cierre)}`:''].filter(Boolean).join(' · ')
-    :(porCap&&!x.sinCap&&x.tot>0?['Sin programa del día: no se mide contra la capacidad',x.cierre!=null?`al cierre ≈ ${tbN(x.cierre)}`:'',x.meta>0?`capacidad ${tbN(x.meta)} por turno`:''].filter(Boolean).join(' · '):'');
-  const der=con?tbDif(x.dif,falt):((porCap&&x.real!=null&&!x.sinCap&&x.tot>0)?`<div class="dl"><strong style="color:var(--tb-tx)">${fmtRitmo(x.real)}</strong><span>pzas/h reales</span></div>`:'');
-  return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b title="${escH(x.nom)}">${escH(x.nom)}</b><span class="tb-pill ${pill[0]}">${escH(pill[1])}</span>${st?`<span class="st" style="color:${con?col:'var(--tb-tx3)'}">${st}</span>`:''}</div>
-    <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas${porCap?' hoy':` de ${tbN(x.meta)} programadas`}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
-      ${der}</div>
-    <div class="inf lgw"><span>${inf}</span>${con&&x.R>0?tbLeyenda(`ritmo requerido ${fmtRitmo(x.R)} pzas/h`):((porCap&&x.real!=null&&!x.sinCap&&x.tot>0)?tbLeyenda(`ritmo promedio ${fmtRitmo(x.real)} pzas/h`,true):'')}</div>${cal?`<div class="inf cal">${cal}</div>`:''}${tbChart(x.slots,porCap,porCap&&!x.sinCap?x.real:0)}</div>`;
+  const cal=con&&x.R>0?`deberían llevar <b>${tbN(x.esperado)}</b> piezas a esta hora = ${fmtRitmo(x.R)} pzas/h × ${tbHM(x.el)}`
+    :(neuReal?`Sin programa del día: no se mide contra la capacidad${x.meta>0?` · capacidad ${tbN(x.meta)} por turno`:''}`:'');
+  const inf=[x.real!=null&&!x.sinCap?`Ritmo: <b>${fmtRitmo(x.real)} pzas/h</b>${con&&x.R>0?` (requerido ${fmtRitmo(x.R)})`:''}`:'',
+    x.cierre!=null&&!x.sinCap?`Al cierre: ≈ <b>${tbN(x.cierre)}</b>${con?` (meta ${tbN(x.meta)}) ${x.cierre>=x.meta?'↑ arriba':'↓ abajo'}`:''}`:'',
+    `Paros hoy: <b>${tbN(x.parosMin)} min</b>`,x.motivo?`¿Por qué? <b>${escH(x.motivo)}</b>`:''].filter(Boolean).join('<i></i>');
+  const der=con?tbDif(x.dif,falt):(neuReal?`<div class="dl neu"><strong>${fmtRitmo(x.real)}</strong><span>pzas/h reales</span></div>`:'');
+  return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b title="${escH(x.nom)}">${escH(x.nom)}</b><span class="tb-pill ${pill[0]}">${escH(pill[1])}</span>${x.op?`<span class="tb-pill op">${escH(x.op)}</span>`:''}${st?`<span class="st ${con?(ok?'up':'dn'):'neu'}">${st}</span>`:''}</div>
+    <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas ${tbVerbo(falt)}${porCap?' hoy':''}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
+      ${porCap?'':`<div class="mt"><em>${tbN(x.meta)}</em><span>piezas programadas hoy</span></div>`}${der}</div>
+    ${porCap?'':tbBarra(x.tot,x.meta,con?x.esperado:null)}${cal?`<div class="inf cal">${cal}</div>`:''}
+    <div class="inf lgw"><span>${inf}</span>${con&&x.R>0?tbLeyenda('ritmo requerido'):(neuReal?tbLeyenda('ritmo promedio',true):'')}</div>${tbChart(x.slots,porCap,porCap&&!x.sinCap?x.real:0)}</div>`;
 }
 // Sin máquinas por hora (Estructura): salida de muebles por hora según las OP que se marcan terminadas
 function tbCardSalida(cp,T,unit,falt){
@@ -11046,18 +11081,18 @@ function tbCardSalida(cp,T,unit,falt){
   cp.salida.forEach(x=>{ const d=new Date(x.t); let mm=d.getHours()*60+d.getMinutes(); if(slots.length&&mm<slots[0].s-120) mm+=1440;
     let k=slots.findIndex(s=>mm>=s.s&&mm<s.e); if(k<0) k=slots.findIndex(s=>s.s>mm); if(k<0) k=slots.length-1; if(k>=0) slots[k].fab+=x.q; });
   slots.forEach(s=>{ if(s.est==='fut') s.fab=null; });
-  const deben=Math.round(cp.qTot*T.frac), dif=cp.qDone-deben, ok=dif>=0, col=ok?'var(--tb-green)':'var(--tb-red)';
+  const deben=Math.round(cp.qTot*T.frac), dif=cp.qDone-deben, ok=dif>=0, con=cp.qTot>0;
   const real=T.el>=20?hoyQ/(T.el/60):null;
-  return `<div class="tb-mq ${cp.qTot>0?(ok?'ok':'bad'):'neu'}"><div class="a"><b>Salida de ${unit}</b><span class="tb-pill na">OP marcadas terminadas</span>${cp.qTot>0?`<span class="st" style="color:${col}">${ok?'Al ritmo':'Debajo del ritmo'}</span>`:''}</div>
+  return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b>Salida de ${unit}</b><span class="tb-pill na">OP marcadas terminadas</span>${con?`<span class="st ${ok?'up':'dn'}">${ok?'Al ritmo':'Debajo del ritmo'}</span>`:''}</div>
     <div class="b"><div><strong>${tbN(hoyQ)}</strong><span>${unit} hoy</span></div><div><em>${tbN(cp.salida.length)}</em><span>OP</span></div>
-      ${cp.qTot>0?tbDif(dif,falt):''}</div>
-    <div class="inf lgw"><span>Cuenta los ${unit} de las OP que se marcan terminadas, en la hora en que se marcan</span>${cp.qTot>0&&R>0?tbLeyenda(`ritmo requerido ${fmtRitmo(R)} ${unit}/h`):''}</div>
-    ${cp.qTot>0?`<div class="inf cal">${[`A esta hora deberían llevar <b>${tbN(deben)}</b> = ${fmtRitmo(R)} ${unit}/h × ${tbHM(T.el)}`,real!=null?`real ${fmtRitmo(real)} ${unit}/h`:''].filter(Boolean).join(' · ')}</div>`:''}${tbChart(slots)}</div>`;
+      ${con?`<div class="mt"><em>${tbN(cp.qTot)}</em><span>${unit} programados</span></div>${tbDif(dif,falt)}`:''}</div>
+    ${con?tbBarra(cp.qDone,cp.qTot,deben):''}${con&&R>0?`<div class="inf cal">deberían llevar <b>${tbN(deben)}</b> ${unit} a esta hora = ${fmtRitmo(R)} ${unit}/h × ${tbHM(T.el)}</div>`:''}
+    <div class="inf lgw"><span>${[real!=null?`Ritmo: <b>${fmtRitmo(real)} ${unit}/h</b>`:'',`Cuenta los ${unit} de las OP que se marcan terminadas, en la hora en que se marcan`].filter(Boolean).join('<i></i>')}</span>${con&&R>0?tbLeyenda('ritmo requerido'):''}</div>${tbChart(slots)}</div>`;
 }
 // Máquinas que capturan solo el total del día
 function tbCardCierre(ct,ms){
   const hoy=todayStr(), ayer=isoAddDays(hoy,-1);
-  return `<div class="tb-mq neu"><div class="a"><b>Máquinas</b><span class="tb-pill na">cierre del día</span><span class="st" style="color:var(--tb-tx3);font-weight:500">se capturan al terminar</span></div>
+  return `<div class="tb-mq neu"><div class="a"><b>Máquinas</b><span class="tb-pill na">cierre del día</span><span class="st neu" style="font-weight:500">se capturan al terminar</span></div>
     <div class="tb-cier">${ms.slice(0,4).map(m=>{ const d=machineDayInfo(ct,m,hoy), ay=machineRangeTotal(ct,m,ayer,ayer);
       return `<div><b>${escH(mNom(m.name))}</b>${d.has?`<em class="ok">✓ ${tbN(d.piezas)} pzas</em>`:'<em>Pendiente</em>'}<span>${ay?`ayer ${tbN(ay)} pzas`:''}</span></div>`; }).join('')}</div></div>`;
 }
@@ -11073,7 +11108,7 @@ function tbBanner(llevan,meta,deben,unit,l3,minAtr,falt){
     <div class="d"><div class="r"><i>${delta>0?'↑':(delta<0?'↓':'')}</i><b>${delta>0?'+':''}${tbN(Math.abs(delta))}</b><u>${escH(unit)}</u></div><small>${delta>0?'adelanto a esta hora':(delta<0?escH(falt)+' a esta hora':'al corriente')}</small></div></div>`;
 }
 const tbKp=(cls,lbl,val,unit,sub)=>`<div class="tb-kp ${cls}"><small>${lbl}</small><b>${val}<u>${escH(unit)}</u></b><span>${escH(sub)}</span></div>`;
-const tbBc=(lbl,val,unit,sub,col)=>`<div class="tb-bc"><small>${escH(lbl)}</small><b style="color:${col}">${val}<u>${escH(unit)}</u></b><span>${escH(sub)}</span></div>`;
+const tbBc=(lbl,val,unit,sub,col)=>`<div class="tb-bc" style="border-color:${col==='var(--tb-tx)'?'#8fa2b5':col}"><small>${escH(lbl)}</small><b style="color:${col}">${val}<u>${escH(unit)}</u></b><span>${escH(sub)}</span></div>`;
 function tbRender(){
   const pg=document.getElementById('page-dashboard'); if(!pg) return;
   let el=document.getElementById('tb-board'); if(!el){ el=document.createElement('div'); el.id='tb-board'; pg.appendChild(el); }
@@ -11108,7 +11143,7 @@ function tbRender(){
         const moTx=iM>=0?r.cells[iM]:'', maqSku=/^\d{6,}$/.test(moTx), et=modeloEtiqueta(moTx);
         const ik=hayImg?(modeloImgKey(moTx)||((maqSku||!moTx)&&iPa>=0?parteImgKey(r.cells[iPa]):'')):'';
         return {img:tbImg(ik?`assets/modelos/${encodeURIComponent(ik)}.jpg`:'',et||moTx),mo:(maqSku&&iPa>=0?r.cells[iPa]:moTx)||'—',op:iO>=0?r.cells[iO]:'',
-          sub:r.atr?`atrasada · ${tbDM(r.fecha)}`:'vence hoy',atr:r.atr,c2:r.m,fa:r.qOP>0?`${tbN(r.falta)} de ${tbN(r.qOP)} pzas`:`${tbN(r.falta)} pzas`,mt:motivoDe[et]||''};
+          sub:r.atr?`atrasada · ${tbDM(r.fecha)}`:'vence hoy',atr:r.atr,c2:r.m,fa:`${tbN(r.falta)} pzas`,fa2:r.qOP>0?`de ${tbN(r.qOP)} de la OP`:'',q:r.falta,et,mt:motivoDe[et]||''};
       })};
     const Tb=tubTotalsData(aprovVisibleRecords().filter(r=>r.tipo==='tubular'&&r.ct==='LASER'&&r.fecha===hoy));
     bot=tbBc('Avance del día',tbN(llevan),`de ${tbN(progCT)} piezas`,progCT>0?`${pct(llevan,progCT)} % de la meta`:'sin programa del día',progCT>0&&llevan>=deben?'var(--tb-green)':'var(--tb-amber)')
@@ -11138,7 +11173,7 @@ function tbRender(){
       rows:rows.map(r=>{
         const cat=troq?piezaCatTroq(r.ru,r.de,r.fa):'', ik=cat?'':(hayImg?(modeloImgKey(r.ru)||modeloImgKey(r.mo)):''), et=modeloEtiqueta(r.ru||r.mo);
         return {img:tbImg(cat?PIEZA_IMG[cat]:(ik?`assets/modelos/${encodeURIComponent(ik)}.jpg`:''),et),mo:r.mo||r.ru||'—',op:r.op,
-          sub:r.atr?`atrasada · ${tbDM(r.fecha)}`:(r.fecha===hoy?'vence hoy':`vence ${tbDM(r.fecha)}`),atr:r.atr,c2:r.fa,fa:`${tbN(r.q)} muebles`,mt:motivoDe[et]||''};
+          sub:r.atr?`atrasada · ${tbDM(r.fecha)}`:(r.fecha===hoy?'vence hoy':`vence ${tbDM(r.fecha)}`),atr:r.atr,c2:r.fa,fa:`${tbN(r.q)} muebles`,fa2:'',q:r.q,et,mt:motivoDe[et]||''};
       })};
     const avTxt=meta>0?`${pct(llevan,meta)} % de la meta`:'sin programa del día';
     if(troq){
@@ -11152,44 +11187,47 @@ function tbRender(){
     }
     bot+=tbBc('Rechazos',tbN(rechazo),'piezas',rechazo>0?`${(rechazo/Math.max(1,prodHoy)*100).toFixed(1)} % de ${tbN(prodHoy)} piezas`:'ninguno hoy',rechazo>0?'var(--tb-amber)':'var(--tb-green)');
   }
-  if(!cards.length) cards.push(`<div class="tb-mq neu"><div class="a"><b>Máquinas</b></div><div class="inf">Este centro no tiene máquinas con hora por hora.</div></div>`);
+  if(!cards.length) cards.push(`<div class="tb-mq neu" style="height:auto"><div class="a"><b>Máquinas</b></div><div class="inf">Este centro no tiene máquinas con hora por hora.</div></div>`);
   // ── Mejora continua · toma de tiempos de los modelos de hoy ──
   const lista=mods.hoy.map(mo=>{ const t=tbTiempo(ct,mo); return {mo,e:t?t.e:'s',t}; });
   const n=k=>lista.filter(x=>x.e===k).length, nC=n('c');
   const ST={c:'<strong>✓ Sí</strong> confirmado',p:'<strong>≈ Sí</strong> por confirmar',s:'<strong>✕ No</strong> sin medir'};
-  const tm=tiemposModelo[ct]||{}, conf=Object.keys(tm).filter(k=>tm[k]&&tm[k].e==='c').length, hayT=Object.keys(tm).length>0;
+  const hayT=Object.keys(tiemposModelo[ct]||{}).length>0;
+  const nota=hayT?'Tiempos por modelo de la toma de tiempos':'Tiempos por modelo: aún no se cargan en la plataforma (vendrán de la toma de tiempos)';
+  // Formato Carpintería (2026-12-03): total confirmado y los tres conteos en una fila; debajo los modelos en 6 columnas (se desplazan)
   const izq=`<div class="tb-ttl">MEJORA CONTINUA</div>
-    <div class="tb-tdt"><b>Toma de tiempos</b><span>modelos programados para hoy · ¿tienen tiempo por ${ct.indexOf('EST.')===0?'mueble':'modelo'} confirmado?</span></div>
-    ${lista.length?`<div class="tb-tgrid"><div>
-        <div class="tb-tbig${nC===lista.length?' ok':''}"><div class="n"><b>${nC}</b><span>de ${lista.length}</span></div><p>modelos con tiempo confirmado</p></div>
-        <div class="tb-tcnt">sin medir<b style="color:#e05a55">${n('s')}</b></div>
-        <div class="tb-tcnt">por confirmar<b style="color:#c06d0c">${n('p')}</b></div>
-        <div class="tb-tcnt">confirmados<b style="color:#1f8a4c">${nC}</b></div></div>
-      <div class="tb-cv"><div><div class="tb-chips">${lista.map(x=>`<div class="tb-chip ${x.e}"><b title="${escH(x.mo)}">${escH(x.mo)}</b><span>${ST[x.e]}${x.e==='c'&&x.t&&x.t.m?` · ${escH(x.t.m)} min/pz`:''}</span></div>`).join('')}</div></div></div></div>`
-      :`<div class="tb-tvac">Sin programa del día: no hay modelos programados hoy.</div>`}
-    <div class="tb-tbase"><b>Modelos base de ${escH(TB_NOM[ct]||ctLabel(ct))}</b>
-      <div><strong style="color:#1b2a3a">${tbN(mods.base)}</strong><span>modelos base</span></div>
-      <div><strong style="color:#1f8a4c">${tbN(conf)}</strong><span>con tiempo confirmado</span></div>
-      <div><strong style="color:#e86a6a">${tbN(Math.max(0,mods.base-conf))}</strong><span>por medir</span></div></div>
-    <div class="tb-tnote">${hayT?'Tiempos por modelo de la toma de tiempos':'Tiempos por modelo: aún no se cargan en la plataforma (vendrán de la toma de tiempos)'} · modelos base = los que han pasado por los programas</div>`;
+    <div class="tb-tdt"><b>Toma de tiempos</b><span title="${escH(nota)}">modelos programados para hoy · ¿tienen tiempo por ${ct.indexOf('EST.')===0?'mueble':'modelo'} confirmado?</span></div>
+    ${lista.length?`<div class="tb-trow">
+        <div class="tb-tbig${nC===lista.length?' ok':''}" title="${escH(nota)}"><div class="n"><b>${nC}</b><span>de ${lista.length}</span></div><p>modelos con tiempo confirmado</p></div>
+        <div class="tb-tcnt"><span>sin medir</span><b style="color:var(--tb-l-red)">${n('s')}</b></div>
+        <div class="tb-tcnt"><span>por confirmar</span><b style="color:var(--tb-l-amber)">${n('p')}</b></div>
+        <div class="tb-tcnt"><span>confirmados</span><b style="color:var(--tb-l-green)">${nC}</b></div></div>
+      <div class="tb-cv"><div><div class="tb-chips">${lista.map(x=>`<div class="tb-chip ${x.e}"><b title="${escH(x.mo)}">${escH(x.mo)}</b><span>${ST[x.e]}${x.e==='c'&&x.t&&x.t.m?` · ${escH(x.t.m)} min/pz`:''}</span></div>`).join('')}</div></div></div>`
+      :`<div class="tb-tvac">Sin programa del día: no hay modelos programados hoy.</div>`}`;
   const tLbl=String(turnoCT).replace(/\s*\((\d+):(\d+)–(\d+):(\d+)\)/,(m0,a,b,c,d)=>` · ${a.padStart(2,'0')}:${b}–${c.padStart(2,'0')}:${d}`);
-  const fl=falta.rows.length?`<div class="tb-fv"><div><div class="tb-fset">${falta.rows.map(r=>`<div class="tb-fr"><div class="mo">${r.img}<div><b title="${escH(r.mo)}">${escH(r.mo)}</b><span class="${r.atr?'at':''}">${escH([r.op,r.sub].filter(Boolean).join(' · '))}</span></div></div><span class="mn">${escH(r.c2||'—')}</span><span class="fa${r.atr?' r':''}">${escH(r.fa)}</span><span class="mt">${r.mt?escH(r.mt):'<span class="tb-sm">sin motivo</span>'}</span></div>`).join('')}</div></div></div>`
+  // Tiempo de lo que falta: cantidad × minutos por pieza de la toma de tiempos (cuando el modelo ya tiene tiempo)
+  let minT=0; falta.rows.forEach(r=>{ const t=tbTiempo(ct,r.et), m=t?parseFloat(t.m):0; r.ti=m>0&&r.q>0?r.q*m:0; minT+=r.ti; });
+  const nSin=falta.rows.filter(r=>!r.mt).length;
+  const fl=falta.rows.length?`<div class="tb-fv"><div><div class="tb-fset">${falta.rows.map(r=>`<div class="tb-fr"><div class="mo">${r.img}<div><b title="${escH(r.mo)}">${escH(r.mo)}</b><span class="${r.atr?'at':''}">${escH([r.op,r.sub].filter(Boolean).join(' · '))}</span></div></div><span class="mn">${escH(r.c2||'—')}</span><span class="fa${r.atr?' r':''}"><b>${escH(r.fa)}</b>${r.fa2?`<small>${escH(r.fa2)}</small>`:''}</span><span class="ti${r.ti?'':' no'}">${r.ti?'≈ '+tbHM(r.ti):'—'}</span><span class="mt">${r.mt?escH(r.mt):'<span class="tb-sm">sin motivo</span>'}</span></div>`).join('')}</div></div></div>
+      <div class="ft">${nSin?`${nSin} sin motivo`:'todas con motivo'}</div>`
     :`<div class="tb-fok ${falta.okCls}">${escH(falta.ok)}</div>`;
   // Cada parte se repinta solo si cambió: así las listas que se desplazan no vuelven a empezar en cada refresco
-  if(el._tbCt!==ct || !el.querySelector('#tb-izq')){
+  if(el._tbCt!==ct || !el.querySelector('#tb-maqs')){
     el._tbCt=ct;
     el.innerHTML=`<div class="tb-hdr"><div class="tb-ban"><div class="tb-ico">${TB_ICO[Hd[2]]}</div><div class="tb-tt"><small>LÍNEA ITALIA · ${escH(Hd[0])}</small><b>${escH(Hd[1])}</b></div><div class="tb-ico">${TB_ICO[Hd[2]]}</div></div>
       <div class="tb-clk"><b id="tb-hora"></b><span id="tb-act"></span></div></div>
-      <div class="tb-main"><section class="tb-izq" id="tb-izq"></section>
+      <div class="tb-main"><div class="tb-col"><section class="tb-izq" id="tb-izq"></section><div class="tb-maqs" id="tb-maqs"></div></div>
         <section class="tb-der"><div id="tb-arr" style="display:contents"></div><div class="tb-falta" id="tb-falta"></div><div class="tb-bot" id="tb-bot"></div></section></div>`;
   }
   const pon=(id,html,despues)=>{ const x=document.getElementById(id); if(!x||x._h===html) return; x._h=html; x.innerHTML=html; if(despues) despues(x); };
+  // Las máquinas van primero: la altura que dejan define cuánto se ve de la toma de tiempos (y si su lista se desplaza)
+  const mq=document.getElementById('tb-maqs'); if(mq) mq.className='tb-maqs n'+Math.min(3,cards.length);
+  pon('tb-maqs',cards.join(''));
   pon('tb-izq',izq,x=>tbScroll(x.querySelector('.tb-cv')));
   pon('tb-arr',`<div class="tb-dh"><div class="tb-ttl">PRODUCCIÓN</div><div class="tb-jr"><b>Jornada del ${escH(fmtDMY(hoy))}</b><span>${escH(tLbl+prog)}</span></div></div>
-    <div class="tb-kpis">${kpis}</div>${banner}
-    <div class="tb-maqs" style="grid-template-columns:repeat(${cards.length},minmax(0,1fr))">${cards.join('')}</div>`);
-  pon('tb-falta',`<div class="h"><b>${falta.t}</b><span>${escH(falta.m)}</span></div>
-    <div class="tb-fr hd"><span>Modelo · OP</span><span>${falta.c2}</span><span>Faltan</span><span>Motivo</span></div>${fl}`,x=>tbScroll(x.querySelector('.tb-fv')));
+    <div class="tb-kpis">${kpis}</div>${banner}`);
+  pon('tb-falta',`<div class="h"><b>${falta.t}</b><span>${escH(falta.m+(minT>0?` · ≈ ${tbHM(minT)}`:''))}</span></div>
+    <div class="tb-fr hd"><span>Modelo · OP</span><span>${falta.c2}</span><span class="fa">Faltan</span><span>Tiempo</span><span>Motivo</span></div>${fl}`,x=>tbScroll(x.querySelector('.tb-fv')));
   pon('tb-bot',bot);
   tbReloj();
 }
