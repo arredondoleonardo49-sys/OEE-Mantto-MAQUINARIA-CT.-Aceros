@@ -1993,12 +1993,13 @@ function progKeyFor(machine,ct){
   const c=ct||((machines.find(m=>m.name===machine)||{}).ct);
   return PROG_CT_KEYS[c]||null;
 }
-// Modelos y familias que NO entran al programa del CT al subirlo (se guardan por CT en CT_Targets.progExcluir, en la nube).
+// Modelos y familias excluidos del programa del CT (se guardan por CT en CT_Targets.progExcluir, en la nube). Desde el
+// 2026-12-04, como en Troqueles, al subir el programa entran todas las OPs y las excluidas solo se ocultan.
 // Solo Est. Muebles: desde el 2026-11-17 Troqueles toma su lista de Programación Troqueles (ver progTroq más abajo).
 // De inicio, Est. Muebles excluye MAMPARAS (Leonardo, 2026-11-13). Familia: sin «PT-» y sin la «S» final, por prefijo.
 const PROG_CT_EXCLUIR_DEF={'EST. MUEBLES':{familias:['MAMPARAS'],modelos:[]}};
-// bases = modelo base de la OP (columna «Ruta»: 105 agrupa NI105, L105, I105…). Se excluye desde el renglón de la OP y,
-// además de no entrar al subir el programa, se quita al momento del programa ya cargado y de lo proyectado en el Dashboard.
+// bases = modelo base de la OP (columna «Ruta»: 105 agrupa NI105, L105, I105…). Se excluye desde el renglón de la OP y
+// se quita al momento del programa ya cargado, de lo proyectado en el Dashboard y del atraso.
 function progExclGet(ct){
   const v=safeParse((ctTargets[ct]||{}).progExcluir,null);
   const b=(v&&typeof v==='object')?v:(PROG_CT_EXCLUIR_DEF[ct]||{});
@@ -4232,11 +4233,11 @@ function processProgramaFile(file){
             rawDataRows.forEach(r=>{ const m=motR(r); if(m) cnt[m]=(cnt[m]||0)+1; });
             troqFuera=Object.values(cnt).reduce((s,v)=>s+v,0); exclTxt=Object.entries(cnt).map(([k,v])=>`${k} ×${v}`).join(', ');
           } else {
-            // Modelos / familias excluidos del CT (lista propia de la OEE): no entran al programa
-            rawDataRows=t.rows.filter(r=>{ const m=motR(r); if(m){ cnt[m]=(cnt[m]||0)+1; return false; } return true; });
-            rawDataRows.forEach((r,k)=>{ r[0]=k+1; });
-            exclN=t.rows.length-rawDataRows.length; exclTxt=Object.entries(cnt).map(([k,v])=>`${k} ×${v}`).join(', ');
-            if(!rawDataRows.length && exclN){ todoExcl=true; return; }
+            // Est. Muebles (lista propia de la OEE): igual que Troqueles (Leonardo, 2026-12-04), entran todas las OPs y las de
+            // modelos base / modelos / familias excluidos solo se ocultan (si se quitan de excluidos, sus OPs vuelven solas)
+            rawDataRows=t.rows;
+            rawDataRows.forEach(r=>{ const m=motR(r); if(m) cnt[m]=(cnt[m]||0)+1; });
+            exclN=Object.values(cnt).reduce((s,v)=>s+v,0); exclTxt=Object.entries(cnt).map(([k,v])=>`${k} ×${v}`).join(', ');
           }
         } else {
           sheetName=findSheetForMachine(wb.SheetNames, machine);
@@ -4323,7 +4324,7 @@ function processProgramaFile(file){
       });
       saveProgramaDiaLS();
       if(found.length){
-        msg.textContent=`✓ Cargado (${fecha}): ${found.join(', ')}`+(missing.length?` — no encontrada: ${missing.join(', ')}`:'')+(quitados.length?` · se quitó el programa anterior de ${quitados.map(r=>r.machine).join(' y ')} de ese día`:'')+(kept?` · se conservó el avance de ${kept} fila${kept===1?'':'s'}`:'')+(lost?` · ${lost} fila${lost===1?'':'s'} cortada${lost===1?'':'s'} ya no está${lost===1?'':'n'} en el archivo (lo producido se queda en el hora por hora)`:'')+(exclN?` · ${exclN===1?'no entró 1 OP excluida':`no entraron ${exclN} OPs excluidas`} (${exclTxt})`:'')
+        msg.textContent=`✓ Cargado (${fecha}): ${found.join(', ')}`+(missing.length?` — no encontrada: ${missing.join(', ')}`:'')+(quitados.length?` · se quitó el programa anterior de ${quitados.map(r=>r.machine).join(' y ')} de ese día`:'')+(kept?` · se conservó el avance de ${kept} fila${kept===1?'':'s'}`:'')+(lost?` · ${lost} fila${lost===1?'':'s'} cortada${lost===1?'':'s'} ya no está${lost===1?'':'n'} en el archivo (lo producido se queda en el hora por hora)`:'')+(exclN?` · ${exclN} OP${exclN===1?'':'s'} excluida${exclN===1?'':'s'} del programa: no se ${exclN===1?'muestra':'muestran'} (${exclTxt})`:'')
           +(troqFuera?` · ${troqFuera} OP${troqFuera===1?'':'s'} fuera de Troqueles según Programación Troqueles: no se ${troqFuera===1?'muestra':'muestran'} (${exclTxt})`:'');
         const avT=troqUp?progTroqAviso():'';
         if(avT) msg.textContent+=` · ⚠ ${avT}`;
@@ -4761,10 +4762,10 @@ function progExclPanelHtml(machine,rec){
     opts=Object.keys(fams).sort().map(f=>`<option value="${e(f)}">familia</option>`).join('')+Object.keys(mods).sort().map(m=>`<option value="${e(m)}">${e(mods[m])}</option>`).join('');
   }
   return `<div class="prog-excl${_progExclOpen?' open':''}">
-    <div class="prog-excl-h" onclick="_progExclOpen=!_progExclOpen;renderProgramaDia(true)"><span>⊘ Excluidos del programa de <b>${e(ct)}</b> (${tot})</span><span class="prog-excl-sub">no entran la próxima vez que se suba el programa</span><span style="margin-left:auto">${_progExclOpen?'▾':'▸'}</span></div>
+    <div class="prog-excl-h" onclick="_progExclOpen=!_progExclOpen;renderProgramaDia(true)"><span>⊘ Excluidos del programa de <b>${e(ct)}</b> (${tot})</span><span class="prog-excl-sub">sus OPs no se muestran ni cuentan; si se quitan de aquí, vuelven</span><span style="margin-left:auto">${_progExclOpen?'▾':'▸'}</span></div>
     ${_progExclOpen?`<div class="prog-excl-b">
       <div class="prog-excl-chips">${tot?ex.bases.map((v,i)=>chip('bases',v,i)).join('')+ex.familias.map((v,i)=>chip('familias',v,i)).join('')+ex.modelos.map((v,i)=>chip('modelos',v,i)).join(''):'<span style="color:var(--text3)">Sin exclusiones.</span>'}</div>
-      <div class="prog-excl-note" style="margin-top:0">Lo más rápido: en la tabla, botón <b>⊘ Excluir</b> junto al <b>Modelo base</b> de la OP (se quita al momento del programa y de lo proyectado).</div>
+      <div class="prog-excl-note" style="margin-top:0">Lo más rápido: en la tabla, botón <b>⊘ Excluir</b> junto al <b>Modelo base</b> de la OP (se quita al momento del programa, de lo proyectado y del atraso; con «×» regresa).</div>
       <div class="prog-excl-add"><input type="text" id="prog-excl-in" list="prog-excl-dl" placeholder="Modelo (p. ej. FA-6728) o familia (p. ej. MAMPARAS)" autocomplete="off"><datalist id="prog-excl-dl">${opts}</datalist>
         <button type="button" class="btn" onclick="progExclAdd('${ct}','modelos')">Excluir modelo</button><button type="button" class="btn" onclick="progExclAdd('${ct}','familias')">Excluir familia</button></div>
       ${afect?`<div class="prog-excl-note">En el programa que ves hay <b>${afect}</b> OP${afect===1?'':'s'} excluida${afect===1?'':'s'}: no se ${afect===1?'muestra':'muestran'} ni ${afect===1?'cuenta':'cuentan'} (tampoco en el Dashboard).</div>`:''}
@@ -4809,7 +4810,8 @@ function progExclAdd(ct,kind){
   const ex=progExclGet(ct);
   if(ex[kind].some(x=>progExNorm(x)===v)){ progMsg('Ya estaba excluido.','var(--amber)'); return; }
   ex[kind].push(v); progExclSet(ct,ex);
-  renderProgramaDia(true); progMsg(`✓ ${kind==='familias'?'Familia':'Modelo'} ${v} excluido: ya no entra al subir el programa`);
+  renderProgramaDia(true); try{ renderDashboard(); }catch(e){}
+  progMsg(`✓ ${kind==='familias'?'Familia':'Modelo'} ${v} excluido: sus OPs ya no se muestran ni cuentan`);
 }
 function progExclDel(ct,kind,i){
   const ex=progExclGet(ct), v=ex[kind][i]; if(v==null) return;
@@ -4830,7 +4832,7 @@ function progExclBase(ct,base){
     const cortes=progCortesParse(rec.cortes), ci=rec.cortadoColIdx!=null?rec.cortadoColIdx:0;
     rec.rows.slice(1).forEach((row,r)=>{ if(progExNorm(row[iR])===b && !(row[ci]===true||(cortes[r]&&cortes[r].on))) n++; });
   });
-  if(!confirm(`¿Excluir el modelo base ${b} del programa de ${CT_NOMBRE[ct]||ct}?\n\n`+(n?`Se quita${n===1?'':'n'} ${n} OP${n===1?'':'s'} pendiente${n===1?'':'s'} del Programa del día y de lo proyectado en el Dashboard (también del atraso). `:'')+`Ya no entrará cuando se suba el programa.\n\nSe puede regresar desde «Excluidos del programa».`)) return;
+  if(!confirm(`¿Excluir el modelo base ${b} del programa de ${CT_NOMBRE[ct]||ct}?\n\n`+(n?`Se quita${n===1?'':'n'} ${n} OP${n===1?'':'s'} pendiente${n===1?'':'s'} del Programa del día y de lo proyectado en el Dashboard (también del atraso). `:'')+`Se puede regresar desde «Excluidos del programa» (sus OPs vuelven).`)) return;
   ex.bases.push(b); progExclSet(ct,ex);
   renderProgramaDia(true); try{ renderDashboard(); }catch(e){}
   progMsg(`✓ Modelo base ${b} excluido: se quitó del programa y de lo proyectado`);
