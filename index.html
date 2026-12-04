@@ -1898,6 +1898,9 @@ const LASER_FRANJAS = {
 
 // Machines that only have turno único
 const MAQUINAS_TURNO_UNICO = ['Newton 1','Newton 2','Área General','Punteadora','Soldadora Láser'];
+// Est. Muebles: con Programa del día, la tarjeta «Estructura de muebles» (OP terminadas) sustituye a esta máquina en el Dashboard
+// y en la pantalla completa (Leonardo, 2026-12-04)
+const EST_MUEBLES_AREA='Área General';
 
 // Machines that support dibujo/nido programming time tracking
 const MAQUINAS_DIBUJO = ['GW1','GW2','Laser de Cama'];
@@ -7313,8 +7316,8 @@ function machineRangeTotal(ct,m,fromIso,toIso){
   const key=LASER_MAQUINAS_HORA.includes(m.name)?'totalFabricadas':'piezas';
   return src.filter(r=>r.ct===ct&&r.machine===m.name&&r.fecha>=fromIso&&r.fecha<=toIso).reduce((s,r)=>s+(Number(r[key])||0),0);
 }
-// Est. Muebles: salida de muebles por hora (OP marcadas terminadas, en la hora en que se marcan), con las mismas cifras de la
-// tarjeta «Salida de muebles» de la pantalla completa. Solo seguimiento: no suma al hora×hora de las máquinas (Leonardo, 2026-12-04).
+// Est. Muebles: «Estructura de muebles», la salida de muebles por hora (OP marcadas terminadas, en la hora en que se marcan),
+// con las mismas cifras de esa tarjeta en la pantalla completa. Sustituye a Área General. No suma al hora×hora (Leonardo, 2026-12-04).
 function dashSalidaHtml(ct){
   const cp=tbCtProg(ct); if(!cp.any||!(cp.qTot>0)) return null;
   const turno=(CT_CONFIG[ct]&&CT_CONFIG[ct].turnos&&CT_CONFIG[ct].turnos[0])||'Turno 1 (8:00–17:00)';
@@ -7336,7 +7339,7 @@ function dashSalidaHtml(ct){
     return `<td class="${s.est==='cur'?'now ':''}${cls}"${s.req>0?` title="Requeridos en esta hora: ${fmtRitmo(s.req)}"`:''}>${txt}</td>`; }).join('');
   const labs=sl.map(s=>`<td class="${s.est==='cur'?'now':''}"><span class="hh-lf">${hm(s.s)}–<wbr>${hm(s.e)}</span><span class="hh-ls">${hm(s.s)}</span></td>`).join('');
   const tip='Cuenta los muebles de las OP que se marcan terminadas, en la hora en que se marcan (solo seguimiento: no suma al hora×hora)';
-  const html=`<div class="hh-pn"><div class="hh-ph"><span class="hh-dot" style="background:${col}"></span><b class="hh-nm" title="${escH(tip)}">Salida de muebles</b><span class="hh-st" style="color:${estCol}">${estado}</span></div>
+  const html=`<div class="hh-pn"><div class="hh-ph"><span class="hh-dot" style="background:${col}"></span><b class="hh-nm" title="${escH(tip)}">Estructura de muebles</b><span class="hh-st" style="color:${estCol}">${estado}</span></div>
     <div class="hh-kpi"><div class="hh-kn"><div class="hh-big"><b>${fmtN(hoyQ,0)}</b><span>muebles hoy</span></div><div class="hh-big sm"><b style="color:var(--text2)">${cp.salida.length}</b><span>OP terminadas hoy</span></div><div class="hh-big sm hh-k-meta"><b style="color:var(--text2)">${fmtN(cp.qTot,0)}</b><span>programados</span></div>${R>0?`<div class="hh-big sm hh-k-rt" title="${fmtN(cp.qTot,0)} muebles programados ÷ ${fmtRitmo(T.tot/60)} h del turno"><b style="color:var(--amber)">${fmtRitmo(R)}</b><span>muebles/h requeridos</span></div>`:''}${real!=null?`<div class="hh-big sm hh-k-rt" title="Muebles terminados hoy ÷ horas del turno que ya pasaron"><b style="color:${real>=R?'var(--green)':'var(--amber)'}">${fmtRitmo(real)}</b><span>muebles/h reales</span></div>`:''}</div><div class="hh-sp"></div><div class="hh-kb">${dif>=0?`<div class="hh-bd ok"><b>+${fmtN(dif,0)}</b><span>muebles de adelanto</span></div>`:`<div class="hh-bd warn"><b>${pc}%</b><span>de lo programado</span></div>`}</div></div>
     <div class="hh-prog"><div style="width:${pc}%;background:${col}"></div></div>
     <div class="hh-sc"><div class="hh-in" style="min-width:${sl.length*34}px"><div class="hh-bars" style="grid-template-columns:repeat(${sl.length},1fr)">${bars}</div>
@@ -7347,12 +7350,14 @@ function dashSalidaHtml(ct){
 function renderDashResumenPanel(ct){
   const panel=document.getElementById('dash-hora-panel'); if(!panel) return;
   const today=todayStr(), ayer=isoAddDays(today,-1), semIni=getWeekRange(today).start;
-  const ms=getMachinesByCT(ct);
-  if(!ms.length){ panel.innerHTML='<div class="empty-state" style="padding:1.5rem 0">Este centro de trabajo no tiene máquinas.</div>'; return; }
+  // Est. Muebles con programa: «Estructura de muebles» (OP terminadas) es la primera tarjeta de la izquierda y sustituye a
+  // Área General, que ya no se muestra (Leonardo, 2026-12-04)
+  const sal=(ct==='EST. MUEBLES')?dashSalidaHtml(ct):null, omit=new Set(sal?[EST_MUEBLES_AREA]:[]);
+  const ms=getMachinesByCT(ct).filter(m=>!omit.has(m.name));
+  if(!ms.length&&!sal){ panel.innerHTML='<div class="empty-state" style="padding:1.5rem 0">Este centro de trabajo no tiene máquinas.</div>'; return; }
   const hhmm=iso=>{ const t=new Date(iso); return (!iso||isNaN(t))?'':t.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'}); };
   const mono="font-family:'IBM Plex Mono',monospace";
-  const sal=(ct==='EST. MUEBLES')?dashSalidaHtml(ct):null;   // salida de muebles (OP terminadas) → primera tarjeta de la izquierda
-  const hh=dashHoraTableHtml(ct,true,sal&&sal.html);     // máquinas con hora×hora → izquierda
+  const hh=dashHoraTableHtml(ct,true,sal&&sal.html,omit);   // máquinas con hora×hora → izquierda
   const horaSet=new Set(hh.names);
   let totHoy=0,totAyer=0,totSem=0,totParos=0,capturadas=0, dHoy=0,dAyer=0,dSem=0,dParos=0;
   const diaRows=[];
@@ -7381,7 +7386,7 @@ function renderDashResumenPanel(ct){
   const cap=(t,n)=>`<div class="dash-sub-title">${t}<span>${n}</span></div>`;
   let body;
   const nH=hh.names.length, izq=nH?hh.html:(sal&&sal.html?`<div class="hh-grid">${sal.html}</div>`:'');
-  const capIzq=[sal&&sal.html?'salida de muebles':'',nH?nH+(nH===1?' máquina':' máquinas'):''].filter(Boolean).join(' + ');
+  const capIzq=[sal&&sal.html?'estructura de muebles':'',nH?nH+(nH===1?' máquina':' máquinas'):''].filter(Boolean).join(' + ');
   if(izq && diaRows.length){
     body=`<div class="dash-split"><div class="dash-col">${cap('Hora × hora',capIzq)}${izq}</div>
       <div class="dash-col">${cap('Cierre del día',diaRows.length+(diaRows.length===1?' máquina':' máquinas'))}${diaHtml}</div></div>`;
@@ -7414,7 +7419,7 @@ function renderDashHoraPanel(ct){
 }
 // Tabla hora × hora de las máquinas del CT que la tienen habilitada (o ya capturaron hoy).
 // Devuelve {names:[máquinas], html}.
-function dashHoraTableHtml(ct,short,pre){
+function dashHoraTableHtml(ct,short,pre,omit){
   const today=todayStr();
   const todays=horaRecords.filter(r=>r.ct===ct && r.fecha===today && machineInRoster(r.machine));
   // Último registro por máquina (el más reciente id), si existe
@@ -7425,7 +7430,7 @@ function dashHoraTableHtml(ct,short,pre){
   // Las máquinas del CT con hora×hora habilitada se muestran SIEMPRE (con o sin registro hoy). Se suman las que ya
   // tienen registro hoy aunque este dispositivo no las tenga marcadas (se habilitan solas en el equipo de quien captura).
   const ctMachines=machines.filter(m=>m.ct===ct && LASER_MAQUINAS_HORA.includes(m.name)).map(m=>m.name).sort();
-  const machineNames=Array.from(new Set([...ctMachines,...Object.keys(lastByMachine)])).sort();
+  const machineNames=Array.from(new Set([...ctMachines,...Object.keys(lastByMachine)])).filter(m=>!(omit&&omit.has(m))).sort();
   if(!machineNames.length) return {names:[],html:''};
   // Mapa: máquina -> { franja: {fab,dan} } (vacío si aún no hay registro). Las horas extra (⚡) se juntan en una columna «Extra».
   const dataByMachine={};
@@ -11135,7 +11140,7 @@ function tbCardMaq(x,falt){
     <div class="inf lgw"><span>${inf}</span>${con&&x.R>0?tbLeyenda('ritmo requerido'):(neuReal?tbLeyenda('ritmo promedio',true):'')}</div>${tbChart(x.slots,porCap,porCap&&!x.sinCap?x.real:0)}</div>`;
 }
 // Sin máquinas por hora (Estructura): salida de muebles por hora según las OP que se marcan terminadas
-function tbCardSalida(cp,T,unit,falt){
+function tbCardSalida(cp,T,unit,falt,tit){
   const R=T.tot?cp.qTot/(T.tot/60):0, hoyQ=cp.salida.reduce((s,x)=>s+x.q,0);
   const slots=T.sl.map(s=>({lab:s.lab,est:s.est,fab:0,req:R*s.mn/60,s:s.s,e:s.e}));
   cp.salida.forEach(x=>{ const d=new Date(x.t); let mm=d.getHours()*60+d.getMinutes(); if(slots.length&&mm<slots[0].s-120) mm+=1440;
@@ -11143,7 +11148,7 @@ function tbCardSalida(cp,T,unit,falt){
   slots.forEach(s=>{ if(s.est==='fut') s.fab=null; });
   const deben=Math.round(cp.qTot*T.frac), dif=cp.qDone-deben, ok=dif>=0, con=cp.qTot>0;
   const real=T.el>=20?hoyQ/(T.el/60):null;
-  return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b>Salida de ${unit}</b><span class="tb-pill na">OP marcadas terminadas</span>${con?`<span class="st ${ok?'up':'dn'}">${ok?'Al ritmo':'Debajo del ritmo'}</span>`:''}</div>
+  return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b>${escH(tit||'Salida de '+unit)}</b><span class="tb-pill na">OP marcadas terminadas</span>${con?`<span class="st ${ok?'up':'dn'}">${ok?'Al ritmo':'Debajo del ritmo'}</span>`:''}</div>
     <div class="b"><div><strong>${tbN(hoyQ)}</strong><span>${unit} hoy</span></div><div><em>${tbN(cp.salida.length)}</em><span>OP</span></div>
       ${con?`<div class="mt"><em>${tbN(cp.qTot)}</em><span>${unit} programados</span></div>${tbDif(dif,falt)}`:''}</div>
     ${con?tbBarra(cp.qDone,cp.qTot,deben):''}${con&&R>0?`<div class="inf cal">deberían llevar <b>${tbN(deben)}</b> ${unit} a esta hora = ${fmtRitmo(R)} ${unit}/h × ${tbHM(T.el)}</div>`:''}
@@ -11225,9 +11230,12 @@ function tbRender(){
     const l3=troq&&conM.length?conM.map(x=>`${x.nom} ${x.dif>=0?'+':'−'}${tbN(Math.abs(x.dif))}`).join(' · ')+' pzas vs. a esta hora'
       :(cp.any&&llevan<meta?`faltan ${tbN(meta-llevan)} ${unitCT} de lo programado${pd.opsAtr?` · ${pd.opsAtr} OP atrasadas sin terminar`:''}`:'');
     banner=cp.any?tbBanner(llevan,meta,deben,unitCT,l3,0,falt):tbBanner(prodHoy,0,0,'piezas','',0,falt);
-    cards=hm.filter(x=>!x.sinCap||troq).slice(0,3).map(x=>tbCardMaq(x,falt));
-    if(cards.length<2 && cp.any) cards.push(tbCardSalida(cp,Tct,'muebles',falt));
-    if(cards.length<2 && diaMs.length) cards.push(tbCardCierre(ct,diaMs));
+    // Est. Muebles con programa: «Estructura de muebles» va primero y sustituye a Área General (Leonardo, 2026-12-04)
+    const sust=ct==='EST. MUEBLES'&&cp.any&&cp.qTot>0, fuera=m=>sust&&m===EST_MUEBLES_AREA, diaV=diaMs.filter(m=>!fuera(m.name));
+    cards=hm.filter(x=>(!x.sinCap||troq)&&!fuera(x.m)).slice(0,3).map(x=>tbCardMaq(x,falt));
+    if(sust) cards=[tbCardSalida(cp,Tct,'muebles',falt,'Estructura de muebles'),...cards].slice(0,3);
+    else if(cards.length<2 && cp.any) cards.push(tbCardSalida(cp,Tct,'muebles',falt));
+    if(cards.length<2 && diaV.length) cards.push(tbCardCierre(ct,diaV));
     const rows=pd.rows.slice().sort((a,b)=>(b.atr-a.atr)||String(a.fecha).localeCompare(String(b.fecha)));
     falta={t:'Qué falta por producir hoy',c2:'Familia',m:`vencen hoy y atrasados · ${pd.ops} OP · ${tbN(pd.pzs)} muebles`,ok:pd.anyProg?'✓ Todas las OP del programa en curso ya están terminadas.':'Sin programa del día.',okCls:pd.anyProg?'':'neu',
       rows:rows.map(r=>{
