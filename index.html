@@ -6444,6 +6444,9 @@ function normalizeAprovRow(r){
   // avisa que ya se leyó Aprovechamiento: hasta entonces no se captura sola la explosión (no pisar una de la nube).
   if(r.bcLineas!=null) o.bcLineas=safeParse(r.bcLineas,[]);
   if(r.bcItems!=null) o.bcItems=safeParse(r.bcItems,{});
+  // La hoja convierte «2026-12-11» y «2026-12-09T13:16:18» en fecha y los regresa en UTC: se vuelven a la hora local
+  if(r.vence!=null&&r.vence!=='') o.vence=bcxIsoLocal(r.vence,false);
+  if(r.bcGen!=null&&r.bcGen!=='') o.bcGen=bcxIsoLocal(r.bcGen,true);
   _bcxNubeOk=Date.now();
   if(!o.turno) o.turno='–';
   if(!o.fecha) o.fecha='';
@@ -9078,6 +9081,15 @@ var _bcxNubeOk=0, _bcxFecha='', _bcxAbiertos=new Set(), _bcxApT=0;   // var: nor
 function bcxRecs(){ return aprovRecords.filter(r=>r&&r.origen==='explosion_bc'&&/^bx_\d{4}-\d{2}-\d{2}$/.test(String(r.id))); }
 function bcxRec(f){ return aprovRecords.find(r=>String(r.id)==='bx_'+f)||null; }
 function bcxOpNorm(v){ return String(v==null?'':v).trim().toUpperCase(); }
+// Fecha (AAAA-MM-DD) o fecha y hora local (AAAA-MM-DDTHH:mm:ss) aunque la nube la regrese como ISO en UTC
+function bcxIsoLocal(v,conHora){
+  const s=String(v==null?'':v).trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if(conHora&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(s)) return s;
+  const d=new Date(s); if(isNaN(d.getTime())) return s;
+  const p=n=>String(n).padStart(2,'0'), f=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+  return conHora?f+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()):f;
+}
 function bcxN(n){ n=Number(n)||0; return (n!==0&&Math.abs(n)<0.1)?n.toFixed(3):fmt2(n); }
 function bcxCorto(iso){ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return String(iso||''); const p=iso.split('-'); return parseInt(p[2],10)+'-'+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][parseInt(p[1],10)-1]; }
 // OPs del programa de ese día: L = GW1 + GW2 · T = Programa Troqueles
