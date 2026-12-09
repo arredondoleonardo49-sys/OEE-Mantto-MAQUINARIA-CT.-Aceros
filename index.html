@@ -4086,6 +4086,7 @@ function programaCompletar(fecha,machine){
   g.recs.forEach(r=>{ r.completado='1'; r.compTs=ts; r.compBy=currentUser?currentUser.name:''; r.updatedAt=ts; progSave(r); });
   progShowDone[fecha+'|'+machine]=false;
   progMsg('✓ Programa completado: queda guardado y consultable'); renderProgramaDia(true);
+  try{ bcxProgramarAplicar(); }catch(e){}   // la explosión de BC del tubular se captura al terminar el programa
 }
 function programaReabrir(fecha,machine){
   if(!canFinalizarPrograma()){ progMsg('Solo un Líder o Ingeniero puede reabrir el programa'); return; }
@@ -4093,6 +4094,7 @@ function programaReabrir(fecha,machine){
   const ts=new Date().toISOString();
   g.recs.forEach(r=>{ r.completado=''; r.compTs=ts; r.compBy=currentUser?currentUser.name:''; r.updatedAt=ts; progSave(r); });
   progMsg('Programa reabierto'); renderProgramaDia(true);
+  try{ bcxProgramarAplicar(); }catch(e){}   // reabierto: se retira la explosión de BC hasta que se vuelva a terminar
 }
 function toggleProgDone(key){ progShowDone[key]=!progShowDone[key]; renderProgramaDia(true); }
 // ¿La fila es de maquila de Laser (SKU de MAQUILA_SKUS_LASER en la columna Modelo)?
@@ -9077,7 +9079,7 @@ function saveExplosionEdit(id){
 // No pisa una explosión capturada a mano (explOrigen ≠ 'BC'), salvo con «Usar la de BC». La pestaña «Explosión vs. real»
 // compara lo explosionado contra lo registrado en el OEE, por material y por OP, para rastrear de dónde sale la diferencia.
 const BCX_EST={P:'Planificada',R:'Lanzada',F:'Terminada'};
-var _bcxNubeOk=0, _bcxFecha='', _bcxAbiertos=new Set(), _bcxApT=0;   // var: normalizeAprovRow y renderAll las usan desde antes de esta línea
+var _bcxNubeOk=0, _bcxFecha='', _bcxAbiertos=new Set(), _bcxApT=0, _bcxRetN=0;   // var: normalizeAprovRow y renderAll las usan desde antes de esta línea
 function bcxRecs(){ return aprovRecords.filter(r=>r&&r.origen==='explosion_bc'&&/^bx_\d{4}-\d{2}-\d{2}$/.test(String(r.id))); }
 function bcxRec(f){ return aprovRecords.find(r=>String(r.id)==='bx_'+f)||null; }
 function bcxOpNorm(v){ return String(v==null?'':v).trim().toUpperCase(); }
@@ -9220,15 +9222,27 @@ function bcxEstadoExpl(f,ct,A){
   if(!cur.length) return {tipo:'nada'};
   return {tipo:want&&bcxMismaExpl(cur,want)?'igual':'distinta',cur};
 }
+// ¿Ya se puede capturar la explosión de BC de ese día? (Leonardo, 2026-12-09)
+// Laser: cuando el programa de GW1/GW2 de ese día está marcado terminado (completado). Troqueles: al día siguiente.
+function bcxListo(f,ct){
+  if(ct==='L'){
+    const recs=PROG_TUB_MACHINES.map(m=>getProgramaRecord(f,m)).filter(Boolean);
+    return recs.length>0&&recs.every(progIsCompleted);
+  }
+  return String(f)<todayStr();
+}
 // Captura la explosión de BC en Aprovechamiento. force = «Usar la de BC» (reemplaza la capturada a mano).
+// Antes de tiempo (bcxListo) no captura, y retira la que se haya capturado de BC.
 function bcxAplicar(f,force){
   if(!canEditAprovExplosion()||!_bcxNubeOk) return 0;
   const R=bcxAnalisis(f); if(!R) return 0;
   let n=0; const now=new Date().toISOString();
-  const subir=rec=>{ rec.updatedAt=now; save('aprovRecords'); _aprovLastSync='pend'; cloudUpsertRow('Aprovechamiento',aprovCloudRow(rec),aprovSyncDone); n++; };
+  const subir=(rec,ret)=>{ rec.updatedAt=now; save('aprovRecords'); _aprovLastSync='pend'; cloudUpsertRow('Aprovechamiento',aprovCloudRow(rec),aprovSyncDone); if(ret) _bcxRetN++; else n++; };
+  const retirar=rec=>{ if(rec&&rec.explOrigen==='BC'){ rec.explosionDetalle=[]; rec.explOrigen=''; subir(rec,true); } };
   // Laser · tubular → explosión del día (tx_D)
   const wL=bcxExplDeseada(R.ct.L);
-  if(wL){
+  if(!bcxListo(f,'L')) retirar(aprovTxRecord(f,false));
+  else if(wL){
     let tx=aprovTxRecord(f,false);
     const manualRaw=!tx&&aprovVisibleRecords().some(r=>aprovIsTubDayRec(r)&&r.fecha===f&&(r.explosionDetalle||[]).length);
     const libre=force||(tx?(tx.explOrigen==='BC'||!(tx.explosionDetalle||[]).length):!manualRaw);
@@ -9239,7 +9253,8 @@ function bcxAplicar(f,force){
   }
   // Troqueles · lámina → registro de lámina del día (el que ya la tenga de BC, el del Programa del día o el primero)
   const wT=bcxExplDeseada(R.ct.T);
-  if(wT){
+  if(!bcxListo(f,'T')) bcxLamRecs(f).forEach(retirar);
+  else if(wT){
     const recs=bcxLamRecs(f);
     const bcR=recs.find(r=>r.explOrigen==='BC'), manual=recs.filter(r=>r!==bcR&&r.explOrigen!=='BC'&&(r.explosionDetalle||[]).length);
     let tg=bcR||(force&&manual[0])||recs.find(r=>r.origen==='programa')||recs[0]||null;
@@ -9251,15 +9266,16 @@ function bcxAplicar(f,force){
 }
 function bcxAplicarTodo(){
   if(!canEditAprovExplosion()||!_bcxNubeOk) return 0;
-  const desde=isoAddDays(todayStr(),-21); let n=0;
+  const desde=isoAddDays(todayStr(),-21); let n=0; _bcxRetN=0;
   bcxRecs().forEach(r=>{ if(String(r.fecha)>=desde){ try{ n+=bcxAplicar(r.fecha,false); }catch(e){ console.warn('bcxAplicar',r.fecha,e); } } });
-  if(n){ try{ renderAprovHist(true); }catch(e){} try{ bcxRender(); }catch(e){} }
+  if(n||_bcxRetN){ try{ renderAprovHist(true); }catch(e){} try{ bcxRender(); }catch(e){} }
   return n;
 }
 function bcxProgramarAplicar(){ clearTimeout(_bcxApT); _bcxApT=setTimeout(()=>{ try{ bcxAplicarTodo(); }catch(e){ console.warn('bcxAplicarTodo',e); } },2500); }
 function bcxUsarBc(f){
   if(!canEditAprovExplosion()) return;
   if(!_bcxNubeOk){ bcxMsg('Espera a que termine de leer la nube y vuelve a intentarlo.',false); return; }
+  if(!bcxListo(f,'L')&&!bcxListo(f,'T')){ bcxMsg('Todavía no: el tubular se captura con el programa de GW1/GW2 terminado y la lámina al día siguiente.',false); return; }
   const n=bcxAplicar(f,true); bcxMsg(n?'✓ Se capturó la explosión de BC en Aprovechamiento':'Ya estaba igual a la de BC',true);
   try{ renderAprovHist(true); }catch(e){} bcxRender();
 }
@@ -9293,8 +9309,8 @@ function bcxCargar(data){
   let ap=0; try{ ap=bcxAplicarTodo(); }catch(e){ console.warn('bcxAplicarTodo',e); }
   if(!_bcxNubeOk) bcxProgramarAplicar();
   if(!_bcxFecha||!bcxRec(_bcxFecha)) _bcxFecha=bcxFechaInicial();
-  const msg='✓ Explosión de BC cargada: '+res.map(x=>bcxCorto(x.f)+(x.cambio?' (nueva)':'')).join(' · ')+(ap?` · ${ap} explosi${ap===1?'ón':'ones'} capturada${ap===1?'':'s'} en Aprovechamiento`:'');
-  window._bcxUltimo={ok:true,msg,dias:res,capturadas:ap,nubeOk:!!_bcxNubeOk};
+  const msg='✓ Explosión de BC cargada: '+res.map(x=>bcxCorto(x.f)+(x.cambio?' (nueva)':'')).join(' · ')+(ap?` · ${ap} explosi${ap===1?'ón':'ones'} capturada${ap===1?'':'s'} en Aprovechamiento`:'')+(_bcxRetN?` · ${_bcxRetN} retirada${_bcxRetN===1?'':'s'} hasta que toque (tubular: programa terminado; lámina: día siguiente)`:'');
+  window._bcxUltimo={ok:true,msg,dias:res,capturadas:ap,retiradas:_bcxRetN,nubeOk:!!_bcxNubeOk};
   try{ renderAprovHist(true); }catch(e){} try{ bcxRender(); }catch(e){}
   return {ok:true,msg,dias:res,capturadas:ap};
 }
@@ -9344,8 +9360,12 @@ function bcxRender(){
     const tit=lam?'Troqueles · Lámina (Laser de Cama)':'Laser · Tubulares (GW1 + GW2)';
     const nOps=A.prog.ops.size, ops=Object.keys(A.opInfo), hechas=ops.filter(op=>A.opInfo[op].n>0&&A.opInfo[op].hechas>=A.opInfo[op].n).length;
     const progTxt=A.prog.ok?`${nOps} OP${nOps===1?'':'s'} en el programa · ${hechas} ${lam?'procesadas':'cortadas'}`:'sin Programa del día';
-    const E=bcxEstadoExpl(R.f,ct,A);
+    const E=bcxEstadoExpl(R.f,ct,A), listo=bcxListo(R.f,ct);
+    const espera=lam?`La explosión de lámina se captura en Aprovechamiento al día siguiente (${escH(dayLabel(isoAddDays(R.f,1)))}).`
+      :'La explosión se captura en Aprovechamiento cuando se marque terminado el programa de GW1/GW2 (Programa del día › Completar).';
     const eTxt=!A.prog.ok?`<span style="color:#f5a623">Aún no hay ${lam?'Programa Troqueles':'programa de GW1/GW2'} de este día: se muestra todo lo que vence el ${escH(bcxCorto(R.vence))} en BC y la explosión se captura en cuanto se suba el programa.</span>`
+      : !listo&&E.tipo!=='igual'&&E.tipo!=='distinta'?`<span style="color:var(--text3)">⏳ ${espera}</span>`
+      : !listo&&E.tipo==='distinta'?`<span style="color:#f5a623">⚠ La explosión capturada a mano en Aprovechamiento no es igual a la de BC.</span> <span style="color:var(--text3)">${espera}</span>`
       : E.tipo==='bc'?`<span style="color:${G}">✓ La explosión de este día ya está capturada en Aprovechamiento (de BC).</span>`
       : E.tipo==='igual'?`<span style="color:${G}">✓ La explosión capturada a mano es igual a la de BC.</span>`
       : E.tipo==='sinreg'?`<span style="color:var(--text3)">Aún no hay registro de láminas de este día: la explosión se captura sola en cuanto haya uno.</span>`
