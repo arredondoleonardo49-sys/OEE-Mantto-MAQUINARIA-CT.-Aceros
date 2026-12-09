@@ -1620,6 +1620,7 @@ try{ if(localStorage.getItem('oee_sb_plegado')==='1'){ document.getElementById('
       <div class="tab active" id="tab-lamina-btn" onclick="switchTab('tab-lamina',this)">Lámina — Laser de Cama</div>
       <div class="tab" id="tab-tubular-btn" onclick="switchTab('tab-tubular',this)">Tubular — Laser</div>
       <div class="tab" id="tab-aprov-hist-btn" onclick="switchTab('tab-aprov-hist',this)">Historial</div>
+      <div class="tab" id="tab-aprov-bc-btn" onclick="switchTab('tab-aprov-bc',this)" title="Explosión de material de BC contra lo registrado en el OEE, por material y por OP">Explosión vs. real</div>
     </div>
     <div id="tab-lamina" class="tab-content active">
       <div class="ap-top">
@@ -1714,6 +1715,24 @@ try{ if(localStorage.getItem('oee_sb_plegado')==='1'){ document.getElementById('
 <div id="aprov-hist-body"></div>
         <div id="aprov-hist-empty" class="empty-state" style="display:none">Sin registros.</div>
       </div>
+    </div>
+    <div id="tab-aprov-bc" class="tab-content">
+      <div class="ap-top" style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px">
+        <div class="form-group" style="margin:0"><label>Programa del día</label>
+          <div style="display:flex;gap:4px;align-items:center">
+            <button type="button" class="btn" onclick="bcxMover(-1)" title="Día anterior con explosión de BC" style="padding:5px 10px;border:1px solid var(--border);background:var(--bg3);color:var(--text2)">◀</button>
+            <input type="date" id="bcx-fecha" onchange="bcxIrDia(this.value)">
+            <button type="button" class="btn" onclick="bcxMover(1)" title="Día siguiente con explosión de BC" style="padding:5px 10px;border:1px solid var(--border);background:var(--bg3);color:var(--text2)">▶</button>
+          </div>
+        </div>
+        <div style="margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+          <span id="bcx-ult" style="font-size:11px;color:var(--text3)"></span>
+          <label id="bcx-cargar" class="btn" style="font-size:11px;padding:4px 10px;border:1px solid rgba(74,158,255,.4);background:rgba(74,158,255,.1);color:var(--blue);cursor:pointer" title="Sube el .json de bajar-explosion-bc.ps1 (la rutina de las 8:00 lo sube sola)">⬆ Cargar de BC<input type="file" id="bcx-file" accept=".json,application/json" style="display:none" onchange="bcxArchivo(this)"></label>
+        </div>
+      </div>
+      <div id="bcx-msg" style="font-size:11px;min-height:14px;margin:-4px 0 6px"></div>
+      <div id="bcx-dias" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px"></div>
+      <div id="bcx-body"></div>
     </div>
   </div>
 </div>
@@ -2497,6 +2516,7 @@ const PERMISSIONS_TREE=[
     {key:'tab-lamina', label:'Lámina — Laser de Cama'},
     {key:'tab-tubular', label:'Tubular — Laser'},
     {key:'tab-aprov-hist', label:'Historial'},
+    {key:'tab-aprov-bc', label:'Explosión vs. real', hint:'Explosión de BC contra lo registrado, por material y OP. El Operador no la ve salvo que se le habilite'},
   ]},
   {key:'historial', label:'Historial'},
   {key:'reportes', label:'Reportes', children:[
@@ -2525,7 +2545,7 @@ const PERM_PARENT=(()=>{ const m={}; PERMISSIONS_TREE.forEach(p=>(p.children||[]
 // ¿La cuenta activa puede ver esta pestaña/elemento del árbol? (sin sesión, sí)
 function permOk(key){
   if(!currentUser || !ALL_PERMISSION_KEYS.includes(key)) return true;
-  return (currentUser.permissions||defaultPermissions(currentUser.role))[key]!==false;
+  return permAllows(currentUser.permissions||defaultPermissions(currentUser.role),key);
 }
 // Permisos de partida según el rol — se pueden personalizar después por
 // cuenta desde Configuración → Usuarios, esto solo decide con qué empieza
@@ -2546,7 +2566,8 @@ function defaultPermissions(role){
 }
 // Menú nuevo «Reportes»: una cuenta con permisos guardados antes de que existiera lo ve si es Líder o Ingeniería
 // (el Operador no, salvo que se le habilite en Configuración → Usuarios).
-function permAllows(perms,key){ if(perms[key]===undefined && key==='reportes') return !!currentUser && currentUser.role!=='operador'; return perms[key]!==false; }
+// Igual «Explosión vs. real» (Aprovechamiento, 2026-12-09): es un reporte de Ingeniería/Líder.
+function permAllows(perms,key){ if(perms[key]===undefined && (key==='reportes'||key==='tab-aprov-bc')) return !!currentUser && currentUser.role!=='operador'; return perms[key]!==false; }
 // Helper corto para el resto del código: ¿la cuenta activa puede capturar
 // (escribir/guardar) piezas fabricadas/dañadas por franja horaria?
 // ── PERMISO DE CAPTURA ────────────────────────────────────────────────
@@ -2626,7 +2647,7 @@ function applyUserPermissionsUI(){
   PERMISSIONS_TREE.forEach(p=>{
     (p.children||[]).forEach(c=>{
       const btn=document.getElementById(c.key+'-btn');
-      if(btn){ btn.style.display = perms[c.key]!==false ? '' : 'none'; if(btn.id==='tab-tubular-btn'||btn.id==='tab-lamina-btn'){ if(perms[c.key]===false) btn.dataset.permHidden='1'; else delete btn.dataset.permHidden; } }
+      if(btn){ btn.style.display = permAllows(perms,c.key) ? '' : 'none'; if(btn.id==='tab-tubular-btn'||btn.id==='tab-lamina-btn'){ if(perms[c.key]===false) btn.dataset.permHidden='1'; else delete btn.dataset.permHidden; } }
     });
     // Grupo sin página (Otras plataformas): se oculta la sección si se quitó el grupo o todas sus ligas
     if(p.noPage){
@@ -5108,11 +5129,11 @@ function renderUsersConfig(){
 // cada página con sus pestañas anidadas debajo.
 function permissionsTreeHtml(groupClass, perms, role){
   // «Reportes» no guardado en la cuenta: lo ve Líder/Ingeniería, el Operador no (igual que permAllows)
-  const visto=k=>(perms[k]===undefined && k==='reportes') ? role!=='operador' : perms[k]!==false;
+  const visto=k=>(perms[k]===undefined && (k==='reportes'||k==='tab-aprov-bc')) ? role!=='operador' : perms[k]!==false;
   return PERMISSIONS_TREE.map(p=>{
     const childrenHtml=(p.children||[]).map(c=>`
       <label ${c.hint?`title="${escH(c.hint)}"`:''} style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3);cursor:pointer;margin-left:20px;padding:2px 0">
-        <input type="checkbox" class="${groupClass}" value="${c.key}" ${perms[c.key]!==false?'checked':''} style="width:12px;height:12px;accent-color:var(--blue);cursor:pointer">
+        <input type="checkbox" class="${groupClass}" value="${c.key}" ${visto(c.key)?'checked':''} style="width:12px;height:12px;accent-color:var(--blue);cursor:pointer">
         ${c.label}
       </label>`).join('');
     return `<div style="margin-bottom:2px">
@@ -6419,6 +6440,11 @@ function normalizeAprovRow(r){
   o.explosionDetalle=safeParse(r.explosionDetalle,[]);
   o.tramosDetalle=safeParse(r.tramosDetalle,[]);
   o.recortesDetalle=safeParse(r.recortesDetalle,[]);
+  // Explosión de BC (bx_AAAA-MM-DD): líneas por OP y descripción de cada SKU. Que llegue una fila de la nube también
+  // avisa que ya se leyó Aprovechamiento: hasta entonces no se captura sola la explosión (no pisar una de la nube).
+  if(r.bcLineas!=null) o.bcLineas=safeParse(r.bcLineas,[]);
+  if(r.bcItems!=null) o.bcItems=safeParse(r.bcItems,{});
+  _bcxNubeOk=Date.now();
   if(!o.turno) o.turno='–';
   if(!o.fecha) o.fecha='';
   return o;
@@ -8619,7 +8645,7 @@ function weekLabelShort(ws){
 function dayLabel(iso){ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return String(iso||'–'); const {m,d}=isoParts(iso); return `${DIAS_ES[isoDow(iso)]} ${d}/${String(m).padStart(2,'0')}`; }
 function aprovWeekStartOf(fecha){ return /^\d{4}-\d{2}-\d{2}$/.test(String(fecha||''))?getWeekRange(fecha).start:'0000-00-00'; }
 function aprovGid(ws,tipo,maq){ return ws+'_'+tipo+'_'+String(maq||'').replace(/[^A-Za-z0-9]/g,''); }
-function aprovVisibleRecords(){ return aprovRecords.filter(r=>r.origen!=='explosion_dia' && machineInRoster(r.maquina)); }
+function aprovVisibleRecords(){ return aprovRecords.filter(r=>r.origen!=='explosion_dia' && r.origen!=='explosion_bc' && r.origen!=='explosion_bc_meta' && machineInRoster(r.maquina)); }
 // Tubular: la merma es una sola por semana para TODO el centro Laser (GW1 + GW2 juntas, comparten tubo y pedacera).
 // Lámina (Laser de Cama) sigue siendo por máquina.
 function aprovGroupGid(ws,tipo,maq){ return tipo==='tubular'?aprovGid(ws,'tubular','LASER'):aprovGid(ws,tipo,maq); }
@@ -9023,10 +9049,11 @@ function saveExplosionEdit(id){
   }
   const _now=new Date().toISOString();
   if(String(id).indexOf('td_')===0){    // explosión única del día para GW1 + GW2
-    const tx=aprovTxRecord(rec.fecha,true); tx.explosionDetalle=explosionDetalle; tx.updatedAt=_now;
+    const tx=aprovTxRecord(rec.fecha,true); tx.explosionDetalle=explosionDetalle; tx.explOrigen='manual'; tx.updatedAt=_now;   // capturada a mano: la de BC ya no la pisa
     save('aprovRecords'); _aprovLastSync='pend'; cloudUpsertRow('Aprovechamiento',aprovCloudRow(tx),aprovSyncDone);
   } else {
     rec.explosionDetalle=explosionDetalle;
+    rec.explOrigen='manual';
     rec.updatedAt=_now;
     save('aprovRecords');
     cloudUpsertRow('Aprovechamiento',aprovCloudRow(rec));
@@ -9034,6 +9061,332 @@ function saveExplosionEdit(id){
   renderAprovHist(true);
   toggleAprovDetail(id,true);
   const m=document.getElementById('aprov-detail-msg-'+id); if(m){ m.textContent='✓ Explosión guardada'; setTimeout(()=>{m.textContent='';},3000); }
+}
+
+// ── EXPLOSIÓN DE BC vs. REAL (Leonardo, 2026-12-09) ─────────────────────────────────────────────────────────────────
+// La rutina de las 8:00 baja de Business Central (solo lectura) los «Componentes órdenes producción (Consumos)» con
+// Cód. conexión ruta LASER o TROQUELES (bajar-explosion-bc.ps1) y sube aquí el .json. Por cada día de proceso D
+// (vence = D + 3 días hábiles) se guarda un registro bx_D en la hoja Aprovechamiento (origen explosion_bc) con las líneas
+// de las OPs del programa de ese día y las que vencen ese día. Con eso la explosión del día se captura sola:
+//  - Laser (tubular): todo el material de las OPs de los programas de GW1/GW2 de ese día → tx_D (explosión del día).
+//  - Troqueles (lámina): el de las OPs del «Programa Troqueles» de ese día, solo SKU de lámina del catálogo → registro de
+//    lámina del día. (Misma regla con la que Leonardo la capturaba a mano: cuadra exacto el 3, 4 y 7-dic.)
+// No pisa una explosión capturada a mano (explOrigen ≠ 'BC'), salvo con «Usar la de BC». La pestaña «Explosión vs. real»
+// compara lo explosionado contra lo registrado en el OEE, por material y por OP, para rastrear de dónde sale la diferencia.
+const BCX_EST={P:'Planificada',R:'Lanzada',F:'Terminada'};
+var _bcxNubeOk=0, _bcxFecha='', _bcxAbiertos=new Set(), _bcxApT=0;   // var: normalizeAprovRow y renderAll las usan desde antes de esta línea
+function bcxRecs(){ return aprovRecords.filter(r=>r&&r.origen==='explosion_bc'&&/^bx_\d{4}-\d{2}-\d{2}$/.test(String(r.id))); }
+function bcxRec(f){ return aprovRecords.find(r=>String(r.id)==='bx_'+f)||null; }
+function bcxOpNorm(v){ return String(v==null?'':v).trim().toUpperCase(); }
+function bcxN(n){ n=Number(n)||0; return (n!==0&&Math.abs(n)<0.1)?n.toFixed(3):fmt2(n); }
+function bcxCorto(iso){ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return String(iso||''); const p=iso.split('-'); return parseInt(p[2],10)+'-'+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][parseInt(p[1],10)-1]; }
+// OPs del programa de ese día: L = GW1 + GW2 · T = Programa Troqueles
+function bcxProg(f,ct){
+  const ms=ct==='L'?PROG_TUB_MACHINES:[PROG_CT_KEYS['TROQUELES']];
+  const out={ok:false,ops:new Set(),rows:[],maqs:[]};
+  ms.forEach(m=>{
+    const rec=getProgramaRecord(f,m); if(!rec||!rec.rows||rec.rows.length<2) return;
+    const H=(rec.rows[0]||[]).map(h=>String(h).trim().toLowerCase());
+    const i=H.findIndex(h=>h==='op'), im=H.findIndex(h=>h==='modelo'); if(i<0) return;
+    out.ok=true; out.maqs.push(m);
+    const cortes=progCortesParse(rec.cortes), cd=rec.cortadoColIdx!=null?rec.cortadoColIdx:-1;
+    rec.rows.slice(1).forEach((row,r)=>{
+      const op=bcxOpNorm(row[i]); if(!op) return;
+      out.ops.add(op);
+      out.rows.push({rec,r,op,modelo:im>=0?String(row[im]==null?'':row[im]).trim():'',hecha:!!((cortes[r]&&cortes[r].on)||(cd>=0&&row[cd]===true))});
+    });
+  });
+  return out;
+}
+// Material de una línea de BC. Troqueles: solo lámina del catálogo (null = no cuenta). Laser: tubular del catálogo, o el
+// tubular de BC aunque no esté en el catálogo (UM TRA); lo demás (piezas de stock P-PR) va aparte como «otro».
+function bcxMat(ct,sku,it){
+  sku=String(sku||'').trim(); const desc=String((it&&it[0])||sku), um=String((it&&it[1])||'');
+  if(ct==='T'){
+    const l=laminas.find(x=>String(x.sku||'').trim()===sku); if(!l) return null;
+    return {key:l.cal,nombre:l.cal,sku,costo:Number(l.costo)||0,cat:true};
+  }
+  let t=tubulares.find(x=>String(x.sku||'').trim()===sku)||null;
+  if(!t && um==='TRA') t=tubMatchCatalog(desc);
+  if(t) return {key:tubCanon(t.tipo),nombre:t.tipo,sku,costo:Number(t.costo)||0,cat:true};
+  if(um==='TRA') return {key:'sku:'+sku,nombre:desc,sku,costo:0,cat:false};
+  return {otro:true,key:'sku:'+sku,nombre:desc,sku,um};
+}
+// Todo lo del día: por CT, material por material (explosionado de BC vs. registrado en el OEE) y, dentro, por OP.
+function bcxAnalisis(f){
+  const bx=bcxRec(f); if(!bx) return null;
+  const items=bx.bcItems||{}, vence=String(bx.vence||'');
+  const out={f,vence,bx,ct:{}};
+  ['L','T'].forEach(ct=>{
+    const P=bcxProg(f,ct), lam=ct==='T';
+    const A={ct,lam,prog:P,mats:{},orden:[],fuera:[],otros:[],opsBc:new Set(),porOp:!lam,opInfo:{}};
+    P.rows.forEach(x=>{ const o=A.opInfo[x.op]||(A.opInfo[x.op]={modelo:x.modelo,n:0,hechas:0}); o.n++; if(x.hecha) o.hechas++; if(!o.modelo) o.modelo=x.modelo; });
+    const getMat=m=>{ let o=A.mats[m.key]; if(!o){ o=A.mats[m.key]={key:m.key,nombre:m.nombre,sku:m.sku,cat:m.cat,costo:m.costo||0,expl:0,real:0,ops:{}}; A.orden.push(o); } return o; };
+    const getOp=(o,op,modelo)=>o.ops[op]||(o.ops[op]={op,modelo:modelo||((A.opInfo[op]||{}).modelo)||'',expl:0,real:0,act:0,est:'',bc:false});
+    (bx.bcLineas||[]).forEach(x=>{
+      if(!x||x[4]!==ct) return;
+      const op=bcxOpNorm(x[0]), m=bcxMat(ct,x[3],items[x[3]]); if(!m) return;
+      const enProg=P.ok?P.ops.has(op):(String(x[7])===vence);
+      const ln={op,est:x[1],modelo:String(x[2]||''),sku:String(x[3]),q:Number(x[5])||0,act:Number(x[6])||0,fo:String(x[7]||'')};
+      if(m.otro){ if(enProg) A.otros.push(Object.assign(ln,{nombre:m.nombre,um:m.um})); return; }
+      if(!enProg){ if(ln.fo===vence) A.fuera.push(Object.assign(ln,{nombre:m.nombre})); return; }
+      A.opsBc.add(op);
+      const o=getMat(m); o.expl+=ln.q;
+      const po=getOp(o,op,ln.modelo); po.expl+=ln.q; po.act+=ln.act; po.est=ln.est; po.bc=true; if(!po.modelo) po.modelo=ln.modelo;
+    });
+    // Registrado en el OEE (lo mismo que compara el Historial de Aprovechamiento)
+    const regTot={};
+    if(!lam){
+      aprovItems(aprovTubDay(f)).forEach(it=>{ if(it.extra) return; regTot[it.key]=(regTot[it.key]||0)+(Number(it.realProg)||0); });
+      // Por OP: consumo real de cada renglón del programa de GW1/GW2
+      P.rows.forEach(x=>{
+        const c=progConsRow(x.rec,x.r); if(!c.has) return;
+        const key=c.tub?tubCanon(c.tub.tipo):c.key;
+        const o=A.mats[key]||getMat({key,nombre:c.tub?c.tub.tipo:c.key,sku:c.tub?String(c.tub.sku||''):'',cat:!!c.tub,costo:c.tub?Number(c.tub.costo)||0:0});
+        getOp(o,x.op,x.modelo).real+=c.total;
+      });
+    } else {
+      aprovVisibleRecords().filter(r=>r.tipo==='lamina'&&r.fecha===f&&PROG_LAM_MACHINES.includes(r.maquina)).forEach(r=>aprovItems(r).forEach(it=>{ if(it.extra) return; regTot[it.key]=(regTot[it.key]||0)+(Number(it.realProg)||0); }));
+      // Por OP solo si Laser de Cama tiene Programa del día con el consumo anotado por renglón
+      const lp=getProgramaRecord(f,PROG_LAM_MACHINES[0]);
+      if(lp&&lp.rows&&lp.rows.length>1){
+        const H=(lp.rows[0]||[]).map(h=>String(h).trim().toLowerCase()), i=H.findIndex(h=>h==='op'), im=H.findIndex(h=>h==='modelo');
+        if(i>=0){ let any=false; lp.rows.slice(1).forEach((row,r)=>{ const c=progConsRowLam(lp,r); if(!c.has||!c.cal||c.c.e||!(c.h>0)) return; any=true;
+          const l=getLaminaByCal(c.cal), o=A.mats[c.cal]||getMat({key:c.cal,nombre:c.cal,sku:l?String(l.sku||''):'',cat:!!l,costo:l?Number(l.costo)||0:0});
+          getOp(o,bcxOpNorm(row[i]),im>=0?String(row[im]||''):'').real+=c.h; }); A.porOp=any; }
+      }
+    }
+    Object.keys(regTot).forEach(k=>{
+      if(!(Math.abs(regTot[k])>0.0005)) return;
+      const cfg=lam?getLaminaByCal(k):getTubularByTipo(k);
+      const o=A.mats[k]||getMat({key:k,nombre:lam?k:((cfg&&cfg.tipo)||k),sku:cfg?String(cfg.sku||''):'',cat:!!cfg,costo:cfg?Number(cfg.costo)||0:0});
+      o.real=regTot[k];
+    });
+    // Lo registrado que no se pudo ligar a una OP (registros manuales, eventualidad…) queda en «Sin OP»
+    A.orden.forEach(o=>{
+      o.expl=r3(o.expl); o.real=r3(o.real);
+      if(A.porOp){ const s=Object.values(o.ops).reduce((a,p)=>a+p.real,0), rest=r3(o.real-s); if(Math.abs(rest)>=0.005){ const p=getOp(o,'(sin OP)',''); p.real=r3(p.real+rest); p.sinOp=true; } }
+      const r2d=n=>Math.round(n*100)/100; o.act=r3(Object.values(o.ops).reduce((a,p)=>a+(p.bc?p.act:0),0));
+      o.dif=r2d(r2d(o.expl)-r2d(o.real)); o.valor=Math.round(o.dif*o.costo*100)/100;
+      o.lista=Object.values(o.ops).map(p=>Object.assign(p,{expl:r3(p.expl),real:r3(p.real),dif:Math.round((Math.round(p.expl*100)-Math.round(p.real*100)))/100}))
+        .sort((a,b)=>(a.sinOp?1:0)-(b.sinOp?1:0)||Math.abs(b.dif)-Math.abs(a.dif)||String(a.op).localeCompare(String(b.op)));
+    });
+    A.orden.sort((a,b)=>(b.dif!==0)-(a.dif!==0)||Math.abs(b.valor)-Math.abs(a.valor)||Math.abs(b.dif)-Math.abs(a.dif)||String(a.nombre).localeCompare(String(b.nombre)));
+    A.nDif=A.orden.filter(o=>o.dif!==0).length;
+    A.valor=Math.round(A.orden.reduce((s,o)=>s+o.valor,0)*100)/100;
+    A.expl=r3(A.orden.reduce((s,o)=>s+o.expl,0)); A.real=r3(A.orden.reduce((s,o)=>s+o.real,0));
+    A.act=r3(A.orden.reduce((s,o)=>s+o.act,0)); A.dif=Math.round(A.orden.reduce((s,o)=>s+o.dif,0)*100)/100;
+    out.ct[ct]=A;
+  });
+  return out;
+}
+// Explosión que se captura en Aprovechamiento a partir de BC (solo con programa del día)
+function bcxExplDeseada(A){
+  if(!A||!A.prog.ok) return null;
+  return A.orden.filter(o=>o.expl>0).map(o=>A.lam?{cal:o.key,hojas:o.expl}:{tipo:o.nombre,hojas:o.expl})
+    .sort((a,b)=>String(a.cal||a.tipo).localeCompare(String(b.cal||b.tipo)));
+}
+function bcxMismaExpl(a,b){
+  const m=x=>{ const o={}; (x||[]).forEach(e=>{ const k=aprovExplKey(e); if(k) o[k]=Math.round(((o[k]||0)+(Number(e.hojas)||0))*1000)/1000; }); return o; };
+  const A=m(a),B=m(b), ks=new Set([...Object.keys(A),...Object.keys(B)]);
+  for(const k of ks){ if(Math.abs((A[k]||0)-(B[k]||0))>=0.005) return false; }
+  return true;
+}
+function bcxLamRecs(f){ return aprovRecords.filter(r=>r.tipo==='lamina'&&r.fecha===f&&PROG_LAM_MACHINES.includes(r.maquina)&&r.origen!=='explosion_bc'&&machineInRoster(r.maquina)).sort((a,b)=>String(a.id).localeCompare(String(b.id),undefined,{numeric:true})); }
+// Estado de la explosión capturada en Aprovechamiento contra la de BC: {tipo:'bc'|'igual'|'distinta'|'nada'|'sinreg', n}
+function bcxEstadoExpl(f,ct,A){
+  const want=bcxExplDeseada(A);
+  if(ct==='L'){
+    const tx=aprovTxRecord(f,false), cur=tx?(tx.explosionDetalle||[]):aprovTubDay(f).explosionDetalle||[];
+    if(tx&&tx.explOrigen==='BC') return {tipo:'bc'};
+    if(!cur.length) return {tipo:'nada'};
+    return {tipo:want&&bcxMismaExpl(cur,want)?'igual':'distinta',cur};
+  }
+  const recs=bcxLamRecs(f); if(!recs.length) return {tipo:'sinreg'};
+  if(recs.some(r=>r.explOrigen==='BC')) return {tipo:'bc'};
+  const cur=[].concat(...recs.map(r=>r.explosionDetalle||[]));
+  if(!cur.length) return {tipo:'nada'};
+  return {tipo:want&&bcxMismaExpl(cur,want)?'igual':'distinta',cur};
+}
+// Captura la explosión de BC en Aprovechamiento. force = «Usar la de BC» (reemplaza la capturada a mano).
+function bcxAplicar(f,force){
+  if(!canEditAprovExplosion()||!_bcxNubeOk) return 0;
+  const R=bcxAnalisis(f); if(!R) return 0;
+  let n=0; const now=new Date().toISOString();
+  const subir=rec=>{ rec.updatedAt=now; save('aprovRecords'); _aprovLastSync='pend'; cloudUpsertRow('Aprovechamiento',aprovCloudRow(rec),aprovSyncDone); n++; };
+  // Laser · tubular → explosión del día (tx_D)
+  const wL=bcxExplDeseada(R.ct.L);
+  if(wL){
+    let tx=aprovTxRecord(f,false);
+    const manualRaw=!tx&&aprovVisibleRecords().some(r=>aprovIsTubDayRec(r)&&r.fecha===f&&(r.explosionDetalle||[]).length);
+    const libre=force||(tx?(tx.explOrigen==='BC'||!(tx.explosionDetalle||[]).length):!manualRaw);
+    if(libre&&(wL.length||tx)){
+      if(!tx) tx=aprovTxRecord(f,true);
+      if(tx.explOrigen!=='BC'||JSON.stringify(tx.explosionDetalle||[])!==JSON.stringify(wL)){ tx.explosionDetalle=wL; tx.explOrigen='BC'; subir(tx); }
+    }
+  }
+  // Troqueles · lámina → registro de lámina del día (el que ya la tenga de BC, el del Programa del día o el primero)
+  const wT=bcxExplDeseada(R.ct.T);
+  if(wT){
+    const recs=bcxLamRecs(f);
+    const bcR=recs.find(r=>r.explOrigen==='BC'), manual=recs.filter(r=>r!==bcR&&r.explOrigen!=='BC'&&(r.explosionDetalle||[]).length);
+    let tg=bcR||(force&&manual[0])||recs.find(r=>r.origen==='programa')||recs[0]||null;
+    if(tg&&(force||!manual.length)&&(wT.length||tg.explOrigen==='BC')){
+      if(tg.explOrigen!=='BC'||JSON.stringify(tg.explosionDetalle||[])!==JSON.stringify(wT)){ tg.explosionDetalle=wT; tg.explOrigen='BC'; subir(tg); }
+    }
+  }
+  return n;
+}
+function bcxAplicarTodo(){
+  if(!canEditAprovExplosion()||!_bcxNubeOk) return 0;
+  const desde=isoAddDays(todayStr(),-21); let n=0;
+  bcxRecs().forEach(r=>{ if(String(r.fecha)>=desde){ try{ n+=bcxAplicar(r.fecha,false); }catch(e){ console.warn('bcxAplicar',r.fecha,e); } } });
+  if(n){ try{ renderAprovHist(true); }catch(e){} try{ bcxRender(); }catch(e){} }
+  return n;
+}
+function bcxProgramarAplicar(){ clearTimeout(_bcxApT); _bcxApT=setTimeout(()=>{ try{ bcxAplicarTodo(); }catch(e){ console.warn('bcxAplicarTodo',e); } },2500); }
+function bcxUsarBc(f){
+  if(!canEditAprovExplosion()) return;
+  if(!_bcxNubeOk){ bcxMsg('Espera a que termine de leer la nube y vuelve a intentarlo.',false); return; }
+  const n=bcxAplicar(f,true); bcxMsg(n?'✓ Se capturó la explosión de BC en Aprovechamiento':'Ya estaba igual a la de BC',true);
+  try{ renderAprovHist(true); }catch(e){} bcxRender();
+}
+// Carga del .json de bajar-explosion-bc.ps1: guarda un bx_D por día (solo si cambió) y captura la explosión.
+function bcxCargar(data){
+  if(!canEditAprovExplosion()) return {ok:false,msg:'Solo Líder o Ingeniería pueden cargar la explosión de BC.'};
+  if(!data||data.v!==1||!Array.isArray(data.l)||!Array.isArray(data.dias)) return {ok:false,msg:'El archivo no es una explosión de BC (bajar-explosion-bc.ps1).'};
+  const items=data.items||{}, now=new Date().toISOString(), res=[];
+  data.dias.forEach(d=>{
+    const f=String(d&&d.f||''), v=String(d&&d.v||''); if(!/^\d{4}-\d{2}-\d{2}$/.test(f)) return;
+    const PL=bcxProg(f,'L'), PT=bcxProg(f,'T');
+    const lines=data.l.filter(x=>{
+      if(!x||(x[4]!=='L'&&x[4]!=='T')) return false;
+      if(x[4]==='T'&&!laminas.some(l=>String(l.sku||'').trim()===String(x[3]))) return false;   // Troqueles: solo lámina del catálogo
+      return String(x[7])===v||(x[4]==='L'?PL:PT).ops.has(bcxOpNorm(x[0]));
+    }).sort((a,b)=>String(a[4]+a[0]+a[3]+a[1]).localeCompare(String(b[4]+b[0]+b[3]+b[1])));
+    const its={}; lines.forEach(x=>{ if(items[x[3]]) its[x[3]]=items[x[3]]; });
+    const id='bx_'+f; let rec=bcxRec(f);
+    const igual=rec&&rec.vence===v&&JSON.stringify(rec.bcLineas||[])===JSON.stringify(lines)&&JSON.stringify(rec.bcItems||{})===JSON.stringify(its);
+    if(!igual){
+      if(!rec){ rec={id,tipo:'bc',maquina:'BC',ct:'LASER · TROQUELES',fecha:f,turno:'–',op:'Explosión BC',origen:'explosion_bc',pesoTotal:0,ahorro:0,hojasDetalle:[],tramosDetalle:[],recortesDetalle:[],explosionDetalle:[]}; aprovRecords.push(rec); }
+      rec.vence=v; rec.bcLineas=lines; rec.bcItems=its; rec.bcGen=String(data.gen||''); rec.updatedAt=now;
+      save('aprovRecords'); _aprovLastSync='pend'; cloudUpsertRow('Aprovechamiento',aprovCloudRow(rec),aprovSyncDone);
+    }
+    res.push({f,v,lineas:lines.length,cambio:!igual,progL:PL.ok,progT:PT.ok});
+  });
+  // Cuándo se consultó BC por última vez (un solo renglón)
+  let meta=aprovRecords.find(r=>String(r.id)==='bx_meta');
+  if(!meta){ meta={id:'bx_meta',tipo:'bc',maquina:'BC',ct:'LASER · TROQUELES',turno:'–',op:'Explosión BC · última consulta',origen:'explosion_bc_meta',pesoTotal:0,ahorro:0,hojasDetalle:[],tramosDetalle:[],recortesDetalle:[],explosionDetalle:[]}; aprovRecords.push(meta); }
+  meta.fecha=todayStr(); meta.bcGen=String(data.gen||''); meta.updatedAt=now; save('aprovRecords'); cloudUpsertRow('Aprovechamiento',aprovCloudRow(meta),aprovSyncDone);
+  let ap=0; try{ ap=bcxAplicarTodo(); }catch(e){ console.warn('bcxAplicarTodo',e); }
+  if(!_bcxNubeOk) bcxProgramarAplicar();
+  if(!_bcxFecha||!bcxRec(_bcxFecha)) _bcxFecha=bcxFechaInicial();
+  const msg='✓ Explosión de BC cargada: '+res.map(x=>bcxCorto(x.f)+(x.cambio?' (nueva)':'')).join(' · ')+(ap?` · ${ap} explosi${ap===1?'ón':'ones'} capturada${ap===1?'':'s'} en Aprovechamiento`:'');
+  window._bcxUltimo={ok:true,msg,dias:res,capturadas:ap,nubeOk:!!_bcxNubeOk};
+  try{ renderAprovHist(true); }catch(e){} try{ bcxRender(); }catch(e){}
+  return {ok:true,msg,dias:res,capturadas:ap};
+}
+function bcxMsg(t,ok){ const m=document.getElementById('bcx-msg'); if(m){ m.textContent=t||''; m.style.color=ok===false?'#f06060':'var(--text2)'; } }
+function bcxArchivo(inp){
+  const fl=inp&&inp.files&&inp.files[0]; if(!fl) return;
+  const rd=new FileReader();
+  rd.onload=()=>{ let r; try{ r=bcxCargar(JSON.parse(String(rd.result||'').replace(/^﻿/,''))); }catch(e){ r={ok:false,msg:'No se pudo leer el archivo: '+e.message}; window._bcxUltimo=r; } bcxMsg(r.msg,r.ok); inp.value=''; };
+  rd.readAsText(fl,'utf-8');
+}
+function bcxFechaInicial(){
+  const hoy=todayStr(), fs=bcxRecs().map(r=>String(r.fecha)).filter(f=>f<=hoy).sort();
+  return fs.length?fs[fs.length-1]:hoy;
+}
+function bcxIrDia(f){ if(!f) return; _bcxFecha=f; _bcxAbiertos=new Set(); bcxRender(); }
+function bcxMover(n){ const fs=bcxRecs().map(r=>String(r.fecha)).sort(), cur=_bcxFecha||bcxFechaInicial(); let f;
+  if(n<0) f=fs.filter(x=>x<cur).pop(); else f=fs.find(x=>x>cur);
+  if(f) bcxIrDia(f); }
+function bcxToggle(k){ if(_bcxAbiertos.has(k)) _bcxAbiertos.delete(k); else _bcxAbiertos.add(k); bcxRender(); }
+// Pantalla «Explosión vs. real»
+function bcxRender(){
+  const body=document.getElementById('bcx-body'); if(!body) return;
+  const tab=document.getElementById('tab-aprov-bc'); if(tab&&!tab.classList.contains('active')) return;
+  const canEdit=canEditAprovExplosion();
+  const up=document.getElementById('bcx-cargar'); if(up) up.style.display=canEdit?'':'none';
+  if(!_bcxFecha) _bcxFecha=bcxFechaInicial();
+  const fi=document.getElementById('bcx-fecha'); if(fi&&fi.value!==_bcxFecha) fi.value=_bcxFecha;
+  const meta=aprovRecords.find(r=>String(r.id)==='bx_meta');
+  const gen=meta&&meta.bcGen?String(meta.bcGen):'';
+  const ult=document.getElementById('bcx-ult');
+  if(ult) ult.textContent=gen?('BC consultado: '+dayLabel(gen.slice(0,10))+' '+gen.slice(11,16)):'Aún no se ha cargado la explosión de BC';
+  const G='#3ecf8e', Rr='#f06060', mono=APROV_MONO, th="font-size:10px;font-weight:600;color:var(--text3);letter-spacing:.4px;text-transform:uppercase";
+  const col=v=>v>0?G:v<0?Rr:'var(--text2)', money=v=>(v<0?'-':'')+'$'+fmtMoney(Math.abs(v));
+  // Últimos días con explosión de BC
+  const dias=bcxRecs().map(r=>String(r.fecha)).sort().reverse().slice(0,10);
+  const chips=dias.map(f=>{
+    let A=null; try{ A=bcxAnalisis(f); }catch(e){}
+    const nL=A?A.ct.L.nDif:0, nT=A?A.ct.T.nDif:0, val=A?Math.round((A.ct.L.valor+A.ct.T.valor)*100)/100:0, act=f===_bcxFecha;
+    const txt=(nL||nT)?[nL?`Laser ${nL}`:'',nT?`Troq. ${nT}`:''].filter(Boolean).join(' · '):'sin diferencias';
+    return `<button type="button" onclick="bcxIrDia('${f}')" title="Programa del ${dayLabel(f)} · vence en BC el ${A?dayLabel(A.vence):'–'}${(nL||nT)?` · valor de la diferencia ${money(val)}`:''}" style="display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 10px;border-radius:var(--radius);cursor:pointer;font-family:'IBM Plex Sans',sans-serif;border:1px solid ${act?'var(--blue)':'var(--border)'};background:${act?'rgba(74,158,255,.12)':'var(--bg3)'};color:var(--text)"><span style="font-size:11px;font-weight:600">${dayLabel(f)}</span><span style="font-size:10px;color:${(nL||nT)?'#f5a623':G}">${(nL||nT)?'⚠ ':'✓ '}${txt}</span></button>`;
+  }).join('');
+  const dEl=document.getElementById('bcx-dias'); if(dEl) dEl.innerHTML=chips;
+  const R=bcxAnalisis(_bcxFecha);
+  if(!R){ body.innerHTML=`<div class="ap-card"><div class="ap-empty">No hay explosión de BC para el ${escH(dayLabel(_bcxFecha))}. Se carga sola cada día hábil a las 8:00 (programas de hoy y de los 5 días hábiles anteriores)${canEdit?'; también puedes cargar el archivo con «⬆ Cargar de BC»':''}.</div></div>`; return; }
+  const card=(ct)=>{
+    const A=R.ct[ct], lam=A.lam, u=lam?'hojas':'tramos';
+    const tit=lam?'Troqueles · Lámina (Laser de Cama)':'Laser · Tubulares (GW1 + GW2)';
+    const nOps=A.prog.ops.size, ops=Object.keys(A.opInfo), hechas=ops.filter(op=>A.opInfo[op].n>0&&A.opInfo[op].hechas>=A.opInfo[op].n).length;
+    const progTxt=A.prog.ok?`${nOps} OP${nOps===1?'':'s'} en el programa · ${hechas} ${lam?'procesadas':'cortadas'}`:'sin Programa del día';
+    const E=bcxEstadoExpl(R.f,ct,A);
+    const eTxt=!A.prog.ok?`<span style="color:#f5a623">Aún no hay ${lam?'Programa Troqueles':'programa de GW1/GW2'} de este día: se muestra todo lo que vence el ${escH(bcxCorto(R.vence))} en BC y la explosión se captura en cuanto se suba el programa.</span>`
+      : E.tipo==='bc'?`<span style="color:${G}">✓ La explosión de este día ya está capturada en Aprovechamiento (de BC).</span>`
+      : E.tipo==='igual'?`<span style="color:${G}">✓ La explosión capturada a mano es igual a la de BC.</span>`
+      : E.tipo==='sinreg'?`<span style="color:var(--text3)">Aún no hay registro de láminas de este día: la explosión se captura sola en cuanto haya uno.</span>`
+      : E.tipo==='nada'?`<span style="color:var(--text3)">La explosión se captura sola en Aprovechamiento${canEdit?'':' (al abrir el OEE una cuenta de Líder o Ingeniería)'}.</span>`
+      : `<span style="color:#f5a623">⚠ La explosión capturada a mano en Aprovechamiento no es igual a la de BC.</span>${canEdit?` <button type="button" onclick="bcxUsarBc('${R.f}')" style="font-size:11px;padding:2px 9px;border-radius:var(--radius);border:1px solid rgba(74,158,255,.4);background:rgba(74,158,255,.1);color:var(--blue);cursor:pointer">Usar la de BC</button>`:''}`;
+    const grid='display:grid;grid-template-columns:minmax(0,1.7fr) .8fr .8fr .8fr .9fr .8fr .45fr;gap:8px;align-items:center';
+    const sub='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) .7fr .7fr .7fr .8fr minmax(0,1.1fr);gap:8px;align-items:center';
+    const rows=A.orden.map((o,i)=>{
+      const k=ct+'|'+o.key, abierto=_bcxAbiertos.has(k), nOp=o.lista.filter(p=>!p.sinOp).length;
+      const tag=!o.cat?`<span title="Este SKU no está en el catálogo del OEE (Configuración › Tipos de tubular): agrégalo con su SKU para compararlo contra lo registrado" style="font-size:9px;font-weight:600;padding:1px 6px;border-radius:8px;background:rgba(245,166,35,.14);color:#f5a623;margin-left:6px">SIN CATÁLOGO</span>`:'';
+      const det=abierto?`<div style="margin:2px 0 8px 14px;padding:6px 10px;border-left:2px solid var(--border);background:var(--bg3);border-radius:0 var(--radius) var(--radius) 0">
+          <div style="${sub};padding:0 0 4px;border-bottom:1px solid var(--border)"><span style="${th}">OP</span><span style="${th}">Modelo</span><span style="${th}">Explos.</span><span style="${th}" title="${lam&&!A.porOp?'La lámina se registra por turno y calibre, no por OP: aquí no hay real por OP':'Consumo real anotado en el Programa del día'}">Real OEE</span><span style="${th}">Dif.</span><span style="${th}" title="Consumo que ya registró BC en la OP (Cant. consumida)">Consumo BC</span><span style="${th}">Estado</span></div>
+          ${o.lista.map(p=>{
+            const inf=A.opInfo[p.op], est=p.sinOp?'Registrado sin OP (registro manual o del turno)':[inf?(inf.hechas>=inf.n?(lam?'Procesada':'Cortada'):inf.hechas>0?`Parcial ${inf.hechas}/${inf.n}`:'Pendiente'):'No viene en el programa',p.bc?('BC '+(BCX_EST[p.est]||p.est)):'Sin esta línea en BC'].join(' · ');
+            const realTxt=(lam&&!A.porOp&&!p.sinOp)?'—':bcxN(p.real), difTxt=(lam&&!A.porOp&&!p.sinOp)?'—':sgn2(p.dif);
+            return `<div style="${sub};padding:4px 0;border-bottom:0.5px solid var(--border);font-size:11px"><span style="${mono}">${escH(p.op)}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escH(p.modelo)}">${escH(p.modelo||'–')}</span><span style="${mono}">${bcxN(p.expl)}</span><span style="${mono}">${realTxt}</span><span style="${mono};color:${difTxt==='—'?'var(--text3)':col(p.dif)}">${difTxt}</span><span style="${mono};color:var(--text2)">${p.bc?bcxN(p.act):'–'}</span><span style="font-size:10px;color:${!p.bc||!inf?'#f5a623':'var(--text3)'}">${escH(est)}</span></div>`;
+          }).join('')}
+        </div>`:'';
+      return `<div style="${grid};padding:6px 0;border-bottom:0.5px solid var(--border);font-size:12px;cursor:pointer" onclick="bcxToggle(${escH(JSON.stringify(k))})" title="Ver por OP">
+          <span style="min-width:0"><span style="color:var(--text3);display:inline-block;width:12px">${abierto?'▾':'▸'}</span><span style="font-weight:500">${escH(o.nombre)}</span>${tag}${o.sku?`<span style="display:block;margin-left:12px;font-size:10px;color:var(--text3);${mono}">SKU ${escH(o.sku)}</span>`:''}</span>
+          <span style="${mono}">${bcxN(o.expl)}</span><span style="${mono}">${bcxN(o.real)}</span>
+          <span style="${mono};color:${col(o.dif)};font-weight:${o.dif!==0?600:400}">${o.dif!==0?sgn2(o.dif):'✓ 0'}</span>
+          <span style="${mono};color:${col(o.valor)}">${o.costo?money(o.valor):'–'}</span>
+          <span style="${mono};color:var(--text3)">${bcxN(o.act)}</span>
+          <span style="${mono};color:var(--text3)">${nOp}</span>
+        </div>${det}`;
+    }).join('');
+    const tot=A.orden.length?`<div style="${grid};padding:7px 0;font-size:12px;font-weight:700"><span>TOTAL</span><span style="${mono}">${bcxN(A.expl)}</span><span style="${mono}">${bcxN(A.real)}</span><span style="${mono};color:${col(A.dif)}">${sgn2(A.dif)}</span><span style="${mono};color:${col(A.valor)}">${money(A.valor)}</span><span style="${mono};color:var(--text3)">${bcxN(A.act)}</span><span></span></div>`:'';
+    // Para rastrear: OPs de BC que vencen ese día fuera del programa, OPs del programa sin material en BC y piezas de stock
+    const extras=[];
+    if(A.prog.ok&&A.fuera.length){
+      const g={}; A.fuera.forEach(x=>{ const o=g[x.op]||(g[x.op]={op:x.op,modelo:x.modelo,est:x.est,m:[]}); o.m.push(escH(x.nombre)+' '+bcxN(x.q)); });
+      extras.push(`<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--text2)">${Object.keys(g).length} OP${Object.keys(g).length===1?'':'s'} de BC que vencen el ${escH(bcxCorto(R.vence))} y no vienen en el programa (no se cuentan)</summary>${Object.values(g).map(o=>`<div style="font-size:11px;padding:3px 0 3px 12px;border-bottom:0.5px solid var(--border)"><span style="${mono}">${escH(o.op)}</span> · ${escH(o.modelo)} · BC ${escH(BCX_EST[o.est]||o.est)} — <span style="color:var(--text3)">${o.m.join(' · ')} ${u}</span></div>`).join('')}</details>`);
+    }
+    if(A.prog.ok&&!lam){
+      const otrosOps=new Set(A.otros.map(x=>x.op)), sin=[...A.prog.ops].filter(op=>!A.opsBc.has(op)&&!otrosOps.has(op)).sort();
+      if(sin.length) extras.push(`<div style="font-size:11px;color:#f5a623;margin-top:6px" title="La lista de materiales de BC de estas OPs no trae tubular con conexión LASER (o la OP vence en otra fecha y no vino en la consulta)">⚠ OPs del programa sin tubular LASER en BC: <span style="${mono}">${sin.map(escH).join(', ')}</span></div>`);
+      if(A.otros.length){
+        const g={}; A.otros.forEach(x=>{ const o=g[x.sku]||(g[x.sku]={n:x.nombre,um:x.um,q:0,ops:new Set()}); o.q+=x.q; o.ops.add(x.op); });
+        extras.push(`<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--text2)" title="Piezas ya cortadas (P-PR) que las OPs toman de stock en la conexión LASER: su tubular se cuenta en la OP que las cortó">Piezas de stock que consumen estas OPs (no se comparan)</summary>${Object.keys(g).map(s=>`<div style="font-size:11px;padding:3px 0 3px 12px;border-bottom:0.5px solid var(--border)">${escH(g[s].n)} <span style="color:var(--text3);${mono}">SKU ${escH(s)}</span> · ${bcxN(g[s].q)} ${escH(g[s].um.toLowerCase())} · <span style="${mono};color:var(--text3)">${[...g[s].ops].map(escH).join(', ')}</span></div>`).join('')}</details>`);
+      }
+    }
+    const nota=lam?`Explosionado = «Cantidad esperada» de BC de las OPs del Programa Troqueles, solo lámina del catálogo. Real = hojas registradas en Aprovechamiento de Laser de Cama ese día (sin eventualidad)${A.porOp?'; por OP, el consumo anotado en su Programa del día':'; se registra por turno, así que la diferencia se ve por calibre y las OPs muestran lo explosionado de cada una'}.`
+      :`Explosionado = «Cantidad esperada» de BC de las OPs de los programas de GW1/GW2 (todo el tubular). Real = consumo real del Programa del día (tramos completos + recortes + por medida).`;
+    return `<div class="ap-card" style="margin-bottom:12px">
+      <div class="ap-card-h">${tit}<span class="ap-badge">${escH(progTxt)}</span><span style="margin-left:auto;font-size:11px;font-weight:600;color:${A.nDif?'#f5a623':G}">${A.nDif?`⚠ ${A.nDif} material${A.nDif===1?'':'es'} con diferencia · ${money(A.valor)}`:(A.orden.length?'✓ Sin diferencias':'')}</span></div>
+      <div style="font-size:11px;line-height:1.5;margin:-2px 0 8px">${eTxt}</div>
+      ${A.orden.length?`<div style="${grid};padding:0 0 5px;border-bottom:1px solid var(--border)"><span style="${th}">Material</span><span style="${th}" title="Cantidad esperada en BC">Explosionado</span><span style="${th}" title="Registrado en el OEE">Real OEE</span><span style="${th}" title="Explosionado − real: + se consumió menos (ahorro), − se consumió de más">Diferencia</span><span style="${th}">Valor</span><span style="${th}" title="Lo que ya se registró como consumido en BC (Cant. consumida) en esas OPs">Consumo BC</span><span style="${th}" title="OPs que lo llevan">OPs</span></div>${rows}${tot}`:`<div class="ap-empty">Sin ${lam?'lámina':'tubular'} explosionado ni registrado este día.</div>`}
+      ${extras.join('')}
+      <div class="ap-note" style="margin:8px 0 0">${nota}</div>
+    </div>`;
+  };
+  body.innerHTML=`<div style="font-size:12px;color:var(--text2);margin:0 0 10px">Programa del <b>${escH(dayLabel(R.f))}</b> · vence en BC el <b>${escH(dayLabel(R.vence))}</b>${R.bx.bcGen?` <span style="color:var(--text3)">· datos de BC del ${escH(dayLabel(String(R.bx.bcGen).slice(0,10))+' '+String(R.bx.bcGen).slice(11,16))}</span>`:''}</div>`+card('L')+card('T');
 }
 
 // ── REPORTE SEMANAL IMPRIMIBLE ──────────────────────────────────────
@@ -10599,19 +10952,20 @@ function switchTab(id,el){
   // de alguna forma se le haga click (el botón ya debería estar oculto).
   if(currentUser && ALL_PERMISSION_KEYS.includes(id)){
     const perms=currentUser.permissions||defaultPermissions(currentUser.role);
-    if(perms[id]===false) return;
+    if(!permAllows(perms,id)) return;
   }
   const parent=el.closest('.content')||el.closest('.page');
   parent.querySelectorAll(':scope > .tab-content').forEach(t=>t.classList.remove('active'));
   const tabRow=el.closest('.tab-row');
   if(tabRow) tabRow.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.getElementById(id).classList.add('active');el.classList.add('active');
+  if(id==='tab-aprov-bc'){ try{ bcxRender(); }catch(e){ console.warn('bcxRender',e); } }
 }
 // Cada pantalla se pinta por separado: si una falla por un dato raro, las
 // demás se siguen mostrando (antes, un error en una cortaba todas las
 // siguientes y dejaba la plataforma con datos "invisibles").
 function renderAll(){
-  [renderDashboard,renderHistory,updateFilterSelects,renderHoraHist,renderProgramaDia,updateFullscreenBtnVisibility,renderAprovHist,()=>{ if(document.getElementById('page-reportes')?.classList.contains('active')) renderReportes(); }].forEach(fn=>{
+  [renderDashboard,renderHistory,updateFilterSelects,renderHoraHist,renderProgramaDia,updateFullscreenBtnVisibility,renderAprovHist,()=>{ if(document.getElementById('page-reportes')?.classList.contains('active')) renderReportes(); },bcxRender,bcxProgramarAplicar].forEach(fn=>{
     try{ fn(); }catch(e){ console.warn('renderAll: falló '+fn.name, e); }
   });
 }
