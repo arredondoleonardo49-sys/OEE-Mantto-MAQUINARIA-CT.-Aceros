@@ -4138,10 +4138,14 @@ function progProgramadasTablero(machine,fecha){
     const ci=progCantCol(rec); if(ci<0) return;
     const cortes=progCortesParse(rec.cortes), av=progAvParse(rec.avances), rows=(rec.rows||[]).slice(1);
     const cutIso=r=>{ const c=cortes[r]; return (c&&c.on&&c.f)?isoFromYmd(c.f):''; };
-    const enCurso=rec.fecha===fecha || rows.some((row,r)=>cutIso(r)===fecha || progAvSum(av,r,fecha)>0);
+    // Programa de un día siguiente que se adelanta: solo cuenta lo que se cortó hoy; lo que falta es del día de ese
+    // programa, no faltante de hoy (no se mezclan las piezas de hoy con las de mañana; Leonardo, 2026-12-10)
+    const fut=String(rec.fecha)>String(fecha);
+    const enCurso=!fut && (rec.fecha===fecha || rows.some((row,r)=>cutIso(r)===fecha || progAvSum(av,r,fecha)>0));
     rows.forEach((row,r)=>{
       const q=parseFloat(row[ci]); if(!(q>0)) return;
       const ci2=cutIso(r), avHoy=progAvSum(av,r,fecha), avOtros=Math.min(q,progAvSum(av,r)-avHoy);
+      if(fut && !ci2 && avHoy>0){ total+=Math.min(q,avHoy); any=true; return; }   // avance parcial de hoy en el programa siguiente
       if(progEsMaquilaFila(rec,row)){
         // Maquila: es meta de hoy solo lo que se corta hoy (avances de hoy + lo que faltaba si hoy se marcó como cortada)
         const n=Math.min(q,avHoy+(ci2===fecha?Math.max(0,q-avHoy-avOtros):0));
@@ -6775,8 +6779,9 @@ function dashLaserPend(){
       const isDone=(row,r)=>!!((cortes[r]&&cortes[r].on)||row[cd]===true);
       const cutIso=r=>{ const c=cortes[r]; return (c&&c.on&&c.f)?isoFromYmd(c.f):''; };
       const pend=rows.filter((row,r)=>!isDone(row,r)).length, av=progAvParse(rec.avances);
-      // En curso: el de hoy, uno al que ya se le cortó algo hoy (se adelanta) o el vigente que aún tiene filas por cortar
-      const enCurso=rec.fecha===fecha || rows.some((row,r)=>cutIso(r)===fecha || progAvSum(av,r,fecha)>0) || (vig&&vig.id===rec.id&&pend>0);
+      // En curso: el de hoy, uno anterior al que ya se le cortó algo hoy o el vigente que aún tiene filas por cortar.
+      // Un programa de un día siguiente que se adelanta no entra: lo que le falta no es de hoy (Leonardo, 2026-12-10).
+      const enCurso=String(rec.fecha)<=fecha && (rec.fecha===fecha || rows.some((row,r)=>cutIso(r)===fecha || progAvSum(av,r,fecha)>0) || (vig&&vig.id===rec.id&&pend>0));
       const atr=String(rec.fecha)<fecha;   // programa de un día anterior: lo que siga sin cortar es atraso
       if(!enCurso && !(atr && pend>0 && String(rec.fecha)>=desde && !progIsCompleted(rec))) return;
       anyProg=true;
@@ -6958,7 +6963,8 @@ function dashCtPend(ct){
     const xf=progCtExclFn(rec), incl=row=>!(xf&&xf(row));   // OPs excluidas (modelo base, modelo o familia): fuera
     const nIncl=rows.filter(incl).length; if(!nIncl) return;
     const pend=rows.filter((row,r)=>incl(row)&&!isDone(row,r)).length;
-    const enCurso=rec.fecha===fecha || rows.some((row,r)=>incl(row)&&doneIso(r)===fecha) || (vig&&vig.id===rec.id&&pend>0);
+    // Un programa de un día siguiente que se adelanta no entra: va en «Adelantos», no en lo que falta hoy (Leonardo, 2026-12-10)
+    const enCurso=String(rec.fecha)<=fecha && (rec.fecha===fecha || rows.some((row,r)=>incl(row)&&doneIso(r)===fecha) || (vig&&vig.id===rec.id&&pend>0));
     const atr=String(rec.fecha)<fecha;   // programa de un día anterior: lo que siga sin terminar es atraso
     if(!enCurso && !(atr && pend>0 && String(rec.fecha)>=desde && !progIsCompleted(rec))) return;
     d.anyProg=true;
