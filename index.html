@@ -2019,8 +2019,13 @@ const PROG_CT_KEYS={'EST. MUEBLES':'Programa Est. Muebles','TROQUELES':'Programa
 const PROG_CT_MACHINES=Object.values(PROG_CT_KEYS);
 const PROGRAMA_MACHINE_CT={'GW1':'LASER','GW2':'LASER','Laser de Cama':'TROQUELES','Programa Est. Muebles':'EST. MUEBLES','Programa Troqueles':'TROQUELES'};
 function progIsCtRec(rec){ return !!rec && PROG_CT_MACHINES.includes(rec.machine); }
-// Programa que le toca a la máquina elegida en Registro: el suyo (GW1, GW2, Laser de Cama) o el de su centro de trabajo
+// Programa que le toca a la máquina elegida en Registro: el suyo (GW1, GW2, Laser de Cama) o el de su centro de trabajo.
+// Laser de Cama ya no recibe programa propio (el de Troqueles sale de BC como «Programa Troqueles»): mientras no exista
+// ninguno de Laser de Cama, su operador ve y marca el programa de Troqueles, como las demás máquinas del centro. Antes veía
+// «Aún no hay ningún programa cargado de Laser de Cama» (Leonardo, 2026-12-11).
+function progLamSinPropio(){ return !(programaDia||[]).some(r=>r&&r.machine==='Laser de Cama'); }
 function progKeyFor(machine,ct){
+  if(machine==='Laser de Cama' && progLamSinPropio()) return PROG_CT_KEYS['TROQUELES'];
   if(PROGRAMA_MACHINES.includes(machine)) return machine;
   const c=ct||((machines.find(m=>m.name===machine)||{}).ct);
   return PROG_CT_KEYS[c]||null;
