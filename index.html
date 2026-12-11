@@ -3977,6 +3977,19 @@ function igsLigar(o,I){
       return l.length===1||(l.length>1&&l.every(x=>x.size&&x.size===l[0].size))?l[0]:null; };
     const k2=limpia(o.dibujo); f=k2&&k2!==igsClave(o.dibujo)?elige(k2,false):null;
     if(!f&&o.parte) f=elige(igsClave(o.parte),true);
+    // al revés: el archivo trae el modelo al inicio y el programa no («1320 ESTRUCTURA-SOPORTE-1-120_V1.igs» para
+    // «ESTRUCTURA-SOPORTE-1-120», 2026-12-11). Se compara en la carpeta del modelo sin el modelo; primero con su _V, luego sin él.
+    if(!f){
+      const mb=igsNorm(o.ruta||(o.pz&&o.pz.modelo)||'').trim().replace(/[-\s]+[A-Z]{1,2}$/,''), mt=igsClave(mb);
+      if(mt){
+        const sinTok=s=>{ let q=igsClave(s); if(q.startsWith(mt+' ')) q=q.slice(mt.length+1); return q.trim(); };
+        const sinV=s=>s.replace(/\s+V\d+(\s+\d+)?$/,'').trim();
+        const propios=[]; I.vig.forEach(arr=>arr.forEach(x=>{ if(x&&x.L&&an(x.L.modelo)===an(mb)) propios.push([x,sinTok(String(x.name||'').replace(/\.(igs|iges)$/i,''))]); }));
+        const uno=l=>l.length===1||(l.length>1&&l.every(x=>x.size&&x.size===l[0].size))?l[0]:null;
+        const q=sinTok(o.dibujo);
+        if(q) f=uno(propios.filter(p=>p[1]===q).map(p=>p[0]))||uno(propios.filter(p=>sinV(p[1])===sinV(q)).map(p=>p[0]));
+      }
+    }
   }
   return {f:f||null,estado:f?'ok':estado,n:cand.length};
 }
@@ -4027,10 +4040,38 @@ function igsProgramas(){
 }
 const igsMedida=id=>piezasMedidas.find(x=>x&&x.id===id)||null;
 let _igsTimer=0;
+// ── Programas de GW1/GW2 terminados → carpeta central (rutina «ordenar-tubo-laser»; Leonardo, 2026-12-11) ──
+// Ingeniería deja los dibujos de cada programa en TUBO LASER - DIBUJOS POR MODELO\PROGRAMAS\<DÍA NN> (día = vencimiento del
+// programa). Cuando el programa se marca terminado, la rutina de Windows pasa lo nuevo (modelos, folios, piezas) a su carpeta.
+// Esa rutina no puede leer el OEE (pide sesión): el OEE le deja «programas-terminados-<equipo>.json» en la carpeta central, con la
+// fecha, el vencimiento (fecha + 3 días hábiles) y si cada máquina ya lo terminó. Solo escribe si este navegador ya tiene permiso
+// de escritura en esa carpeta (el mismo que usa Láser Tubo); nunca lo pide. Se reescribe solo si cambió o una vez al día.
+const SK_PROGTERM='oee_prog_term_v1';
+async function progTermEscribir(){
+  try{
+    if(!currentUser) return;
+    const h=await igsCarpeta(false); if(!h||typeof h.getFileHandle!=='function') return;
+    if(typeof h.queryPermission!=='function'||await h.queryPermission({mode:'readwrite'})!=='granted') return;
+    const desde=isoAddDays(todayStr(),-45), m={};
+    programaDia.filter(r=>r&&progIsTubRec(r)&&String(r.fecha)>=desde).forEach(r=>{
+      const f=String(r.fecha); (m[f]=m[f]||{fecha:f,vence:addDiasHabiles(f,3),maquinas:{}}).maquinas[r.machine]=progIsCompleted(r); });
+    const lista=Object.values(m).sort((a,b)=>a.fecha<b.fecha?-1:1).map(x=>Object.assign(x,{terminado:Object.values(x.maquinas).every(Boolean)}));
+    const firma=todayStr()+'|'+JSON.stringify(lista);
+    if(localStorage.getItem(SK_PROGTERM)===firma) return;
+    let eq=localStorage.getItem('oee_equipo_id');
+    if(!eq){ eq=Math.random().toString(36).slice(2,8).toUpperCase(); localStorage.setItem('oee_equipo_id',eq); }
+    const fh=await h.getFileHandle('programas-terminados-'+eq+'.json',{create:true});
+    const w=await fh.createWritable();
+    await w.write(JSON.stringify({actualizado:new Date().toISOString(),equipo:eq,usuario:currentUser.name||'',programas:lista},null,1));
+    await w.close();
+    localStorage.setItem(SK_PROGTERM,firma);
+  }catch(e){ console.warn('programas terminados',e); }
+}
 function igsProgramar(ms){ clearTimeout(_igsTimer); _igsTimer=setTimeout(()=>{ igsRevisar().catch(e=>console.warn('IGS',e)); },ms==null?3000:ms); }
 async function igsRevisar(opts){
   opts=opts||{};
   if(IGSL.ocupado||!currentUser) return;
+  progTermEscribir();   // aviso de programas terminados para la rutina de la carpeta central
   // solo las piezas que aún no tienen largo en la base (o cuyo aviso hay que volver a revisar)
   const pend=[], vistos=new Set();
   igsProgramas().forEach(rec=>igsFilas(rec).forEach(o=>{ const e=igsMedida(o.pz.id); if(e&&Number(e.largo)>0) return;
@@ -4406,6 +4447,7 @@ function programaCompletar(fecha,machine){
   progShowDone[fecha+'|'+machine]=false;
   progMsg('✓ Programa completado: queda guardado y consultable'); renderProgramaDia(true);
   try{ bcxProgramarAplicar(); }catch(e){}   // la explosión de BC del tubular se captura al terminar el programa
+  try{ progTermEscribir(); }catch(e){}   // la rutina de la carpeta central pasa a su lugar los dibujos nuevos de PROGRAMAS
 }
 function programaReabrir(fecha,machine){
   if(!canFinalizarPrograma()){ progMsg('Solo un Líder o Ingeniero puede reabrir el programa'); return; }
@@ -4414,6 +4456,7 @@ function programaReabrir(fecha,machine){
   g.recs.forEach(r=>{ r.completado=''; r.compTs=ts; r.compBy=currentUser?currentUser.name:''; r.updatedAt=ts; progSave(r); });
   progMsg('Programa reabierto'); renderProgramaDia(true);
   try{ bcxProgramarAplicar(); }catch(e){}   // reabierto: se retira la explosión de BC hasta que se vuelva a terminar
+  try{ progTermEscribir(); }catch(e){}
 }
 function toggleProgDone(key){ progShowDone[key]=!progShowDone[key]; renderProgramaDia(true); }
 // ¿La fila es de maquila de Laser (SKU de MAQUILA_SKUS_LASER en la columna Modelo)?
