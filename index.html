@@ -623,6 +623,7 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 #tb-board .tb-mq .b strong{font-size:38px;font-weight:700}
 #tb-board .tb-mq .b em{font-style:normal;font-size:26px;font-weight:700}
 #tb-board .tb-mq .b .mt em{color:var(--tb-l-blue)}
+#tb-board .tb-mq .b .mt.adl em{color:var(--tb-l-green)}
 #tb-board .tb-mq .b span{display:block;font-size:10.5px;color:var(--tb-l-tx2);margin-top:2px;white-space:nowrap}
 #tb-board .tb-mq .b .dl{margin-left:auto;text-align:right}
 #tb-board .tb-mq .b .dl strong{font-size:31px}
@@ -4128,6 +4129,28 @@ function progProgramadasEfectivas(machine,fecha){
   });
   return any?total:null;
 }
+// Piezas del programa de hoy que ya se cortaron en días anteriores (se adelantaron): contaron el día en que se cortaron y
+// hoy ya no son meta. Solo se muestran, para que se vea el adelanto (Leonardo, 2026-12-11). Sin maquila (tiene su plazo).
+// {q, fechas:[iso], lbl:'ayer' | 'el 10/12' | 'antes'}
+function progAdelantadoPrevio(machine,fecha){
+  let q=0; const fs=new Set();
+  programaDia.forEach(rec=>{
+    if(!rec||rec.machine!==machine||rec.fecha!==fecha) return;
+    const ci=progCantCol(rec); if(ci<0) return;
+    const cortes=progCortesParse(rec.cortes), av=progAvParse(rec.avances);
+    (rec.rows||[]).slice(1).forEach((row,r)=>{
+      const Q=parseFloat(row[ci]); if(!(Q>0)||progEsMaquilaFila(rec,row)) return;
+      const c=cortes[r], cut=(c&&c.on&&c.f)?isoFromYmd(c.f):'';
+      if(cut&&cut<fecha){ q+=Q; fs.add(cut); return; }
+      let s=0;   // avances parciales de días anteriores
+      (av[r]||[]).forEach(e=>{ const f=e.x?'':isoFromYmd(e.f); if(f&&f<fecha){ s+=e.q; fs.add(f); } });
+      q+=Math.min(Q,s);
+    });
+  });
+  const fechas=[...fs].sort(), f1=fechas.length===1?fechas[0]:'';
+  const lbl=!f1?'antes':(f1===isoAddDays(fecha,-1)?'ayer':`el ${+f1.slice(8,10)}/${+f1.slice(5,7)}`);
+  return {q:Math.round(q),fechas,lbl};
+}
 // Tablero (Dashboard › Laser): programadas = el programa que se está cortando, completo, para ver cuánto falta por máquina.
 // Cuenta las filas cortadas hoy (de cualquier programa) y las que aún no se cortan de los programas «en curso» (el de hoy o uno al que ya se le cortó algo hoy).
 // No cambia lo que se captura en Registrar turno ni los reportes (esos usan progProgramadasEfectivas).
@@ -7553,6 +7576,8 @@ function dashHoraTableHtml(ct,short,pre,omit){
     const pct=meta>0?Math.min(100,Math.round(tot/meta*100)):0;
     const mq=maqM[m];
     const maqKpi=(mq&&mq.pzs>0)?`<div class="hh-big sm" title="Maquila por cortar: ${mq.ops} OP${mq.ops===1?'':'s'} · vence el ${+mq.vence.slice(8,10)}/${+mq.vence.slice(5,7)}. No cuenta en las programadas ni en el ritmo; cuenta el día que se corta."><b style="color:#b48cff">${fmtN(mq.pzs,0)}</b><span>maquila pendiente</span></div>`:'';
+    // Piezas del programa de hoy que ya se cortaron por adelantado en días anteriores (no son meta de hoy; Leonardo, 2026-12-11)
+    const adP=progAdelantadoPrevio(m,todayStr()), adlKpi=(!sinProg&&adP.q>0)?`<div class="hh-big sm" title="Piezas del programa de hoy que se cortaron por adelantado ${escH(adP.lbl)}: ya contaron ese día y no son meta de hoy"><b style="color:var(--green)">${fmtN(adP.q,0)}</b><span>ya adelantadas ${escH(adP.lbl)}</span></div>`:'';
     const bars=cols.map((f,i)=>{
       const c=dataByMachine[m][f], t=metaF(f);
       return `<div class="hh-c${i===nowIdx?' now':''}">${c&&c.fab>0?`<div class="hh-bar" style="height:${Math.max(4,Math.round(c.fab/maxV*92))}%;background:${col}"></div>`:''}${t>0?`<div class="hh-meta" style="bottom:${Math.min(100,Math.round(t/maxV*92))}%" title="Ritmo requerido en esta hora: ${fmtRitmo(t)} pzas"></div>`:''}</div>`;
@@ -7575,7 +7600,7 @@ function dashHoraTableHtml(ct,short,pre,omit){
       :(meta>0&&!sinCap)?`<div class="hh-como"><b>${dif>0?`Va ${pz(dif)} por delante de lo que le toca a esta hora`:(dif<0?`Va ${pz(-dif)} por debajo de lo que le toca a esta hora`:'Va justo en lo que le toca a esta hora')}</b><span>a esta hora deberían llevar ${esperado} · faltan ${Math.max(0,meta-tot)} para las ${meta} ${metaLbl}</span></div>`:'';
     ritmos.push({m,col,R,real:(real!=null&&!sinCap)?real:null,tip:`${meta} ${metaLbl} ÷ ${fmtRitmo(turnoMinutosProd(turnoM)/60)} h productivas del turno`});
     return `<div class="hh-pn"><div class="hh-ph"><span class="hh-dot" style="background:${col}"></span><b class="hh-nm" title="${escH(mNom(m))}">${escH(mNom(m))}</b>${meta>0?`<span class="hh-pg">· <b>${meta}</b> ${metaLbl}</span>`:''}${estado?`<span class="hh-st" style="color:${estCol}">${estado}</span>`:''}</div>
-      <div class="hh-kpi"><div class="hh-kn"><div class="hh-big"><b>${tot}</b><span>piezas</span></div>${dTot>0?`<div class="hh-big sm"><b style="color:var(--red)">${dTot}</b><span>dañadas</span></div>`:''}${meta>0?`<div class="hh-big sm hh-k-meta"><b style="color:var(--text2)">${meta}</b><span>${metaLbl}</span></div>`:''}${R>0?`<div class="hh-big sm hh-k-rt" title="${meta} ${metaLbl} ÷ ${fmtRitmo(turnoMinutosProd(turnoM)/60)} h productivas del turno"><b style="color:var(--amber)">${fmtRitmo(R)}</b><span>pzas/h requeridas</span></div>`:''}${(R>0||sinProg)&&real!=null&&!sinCap?`<div class="hh-big sm hh-k-rt" title="Piezas de hoy ÷ horas del turno que ya pasaron"><b style="color:${R>0?(real>=R?'var(--green)':'var(--amber)'):'var(--text)'}">${fmtRitmo(real)}</b><span>pzas/h reales</span></div>`:''}${maqKpi}</div><div class="hh-sp"></div><div class="hh-kb">${badge}${hace?`<div class="hh-bd mut"><b>${hace}</b><span>sin capturar</span></div>`:''}</div></div>
+      <div class="hh-kpi"><div class="hh-kn"><div class="hh-big"><b>${tot}</b><span>piezas</span></div>${dTot>0?`<div class="hh-big sm"><b style="color:var(--red)">${dTot}</b><span>dañadas</span></div>`:''}${meta>0?`<div class="hh-big sm hh-k-meta"><b style="color:var(--text2)">${meta}</b><span>${metaLbl}</span></div>`:''}${R>0?`<div class="hh-big sm hh-k-rt" title="${meta} ${metaLbl} ÷ ${fmtRitmo(turnoMinutosProd(turnoM)/60)} h productivas del turno"><b style="color:var(--amber)">${fmtRitmo(R)}</b><span>pzas/h requeridas</span></div>`:''}${(R>0||sinProg)&&real!=null&&!sinCap?`<div class="hh-big sm hh-k-rt" title="Piezas de hoy ÷ horas del turno que ya pasaron"><b style="color:${R>0?(real>=R?'var(--green)':'var(--amber)'):'var(--text)'}">${fmtRitmo(real)}</b><span>pzas/h reales</span></div>`:''}${adlKpi}${maqKpi}</div><div class="hh-sp"></div><div class="hh-kb">${badge}${hace?`<div class="hh-bd mut"><b>${hace}</b><span>sin capturar</span></div>`:''}</div></div>
       ${meta>0&&!sinProg?`<div class="hh-prog"><div style="width:${pct}%;background:${col}"></div></div>`:''}
       <div class="hh-sc"><div class="hh-in" style="min-width:${cols.length*34}px"><div class="hh-bars" style="grid-template-columns:repeat(${cols.length},1fr)">${bars}</div>
       <table class="hh-t"><tbody><tr class="hh-n">${nums}</tr><tr class="hh-dr">${dans}</tr></tbody><tfoot><tr>${labs}</tr></tfoot></table></div></div>${R>0?`<div class="hh-leg"><span class="hh-leg-l"></span>Ritmo requerido ${fmtRitmo(R)} pzas/h · <span class="ok">verde</span> cumplió la hora · <span class="bajo">ámbar</span> quedó debajo</div>`:''}${como}</div>`;
@@ -11410,7 +11435,7 @@ function tbMaqHora(ct){
     const mins=rec&&rec.updatedAt?Math.max(0,Math.round((Date.now()-new Date(rec.updatedAt).getTime())/60000)):null;
     const oee=records.filter(r=>r.ct===ct&&r.machine===m&&r.fecha===hoy).sort((a,b)=>String(a.updatedAt||'').localeCompare(String(b.updatedAt||''))).pop();
     const paros=safeParse(oee?oee.paros:'',[]).filter(p=>p&&p.motivo&&Number(p.min)>0).sort((a,b)=>Number(b.min)-Number(a.min));
-    return {m,nom:mNom(m),op:tbOperador(ct,m,rec?rec.op:''),prog,meta,tot,dan,esperado,dif:tot-esperado,R,real,el:T.el,
+    return {m,nom:mNom(m),op:tbOperador(ct,m,rec?rec.op:''),prog,meta,tot,dan,esperado,dif:tot-esperado,R,real,el:T.el,adel:progAdelantadoPrevio(m,hoy),
       cierre:real!=null?Math.round(tot+real*T.rest/60):null,sinCap,slots,mins,
       sinProd:!!(ult&&ult.fab!=null&&ult.fab===0&&!(cur&&cur.fab>0)),
       parosMin:oee?(Number(oee.parosNoProg)||0):0,motivo:paros.length?String(paros[0].motivo):''};
@@ -11527,7 +11552,7 @@ function tbCardMaq(x,falt){
   const der=con?tbDif(x.dif,falt):(neuReal?`<div class="dl neu"><strong>${fmtRitmo(x.real)}</strong><span>pzas/h reales</span></div>`:'');
   return `<div class="tb-mq ${con?(ok?'ok':'bad'):'neu'}"><div class="a"><b title="${escH(x.nom)}">${escH(x.nom)}</b><span class="tb-pill ${pill[0]}">${escH(pill[1])}</span>${x.op?`<span class="tb-pill op">${escH(x.op)}</span>`:''}${st?`<span class="st ${con?(ok?'up':'dn'):'neu'}">${st}</span>`:''}</div>
     <div class="b"><div><strong>${tbN(x.tot)}</strong><span>piezas ${tbVerbo(falt)}${porCap?' hoy':''}</span></div><div><em>${tbN(x.dan)}</em><span>${x.dan===1?'dañada':'dañadas'}</span></div>
-      ${porCap?'':`<div class="mt"><em>${tbN(x.meta)}</em><span>piezas programadas hoy</span></div>`}${der}</div>
+      ${porCap?'':`<div class="mt"><em>${tbN(x.meta)}</em><span>piezas programadas hoy</span></div>`}${!porCap&&x.adel&&x.adel.q>0?`<div class="mt adl" title="Piezas del programa de hoy que se cortaron por adelantado ${escH(x.adel.lbl)}: ya contaron ese día y no son meta de hoy"><em>${tbN(x.adel.q)}</em><span>ya adelantadas ${escH(x.adel.lbl)}</span></div>`:''}${der}</div>
     ${porCap?'':tbBarra(x.tot,x.meta,con?x.esperado:null)}${cal?`<div class="inf cal">${cal}</div>`:''}
     <div class="inf lgw"><span>${inf}</span>${con&&x.R>0?tbLeyenda('ritmo requerido'):(neuReal?tbLeyenda('ritmo promedio',true):'')}</div>${tbChart(x.slots,porCap,porCap&&!x.sinCap?x.real:0)}</div>`;
 }
@@ -11585,8 +11610,10 @@ function tbRender(){
     const pd=dashLaserPend(), progCT=getCTProgramadasAuto('LASER',hoy)||0, conP=hm.filter(x=>x.prog>0);
     const llevan=conP.reduce((s,x)=>s+x.tot,0), deben=conP.reduce((s,x)=>s+x.esperado,0), sumR=conP.reduce((s,x)=>s+x.R,0);
     const adel=tbLaserAdel(), dan=hm.reduce((s,x)=>s+x.dan,0), prodT=hm.reduce((s,x)=>s+x.tot,0);
+    const adPrev=hm.reduce((s,x)=>s+((x.adel&&x.adel.q)||0),0), adFs=[...new Set([].concat(...hm.map(x=>(x.adel&&x.adel.q>0)?x.adel.fechas:[])))];
+    const adLbl=adFs.length===1?(adFs[0]===isoAddDays(hoy,-1)?'ayer':`el ${+adFs[0].slice(8,10)}/${+adFs[0].slice(5,7)}`):'antes';
     mods=tbModelosLaser();
-    kpis=tbKp('meta','META DEL DÍA',tbN(progCT),'piezas',progCT>0?`programa del ${tbDM(hoy)}`:'sin programa del día')
+    kpis=tbKp('meta','META DEL DÍA',tbN(progCT),'piezas',progCT>0?`programa del ${tbDM(hoy)}${adPrev>0?` · sin ${tbN(adPrev)} adelantadas ${adLbl}`:''}`:'sin programa del día')
       +tbKp(pd.pzsAtr>0?'bad':'ok','ATRASADOS',tbN(pd.pzsAtr),'piezas',pd.opsAtr?`${pd.opsAtr} OP de días anteriores`:'nada de días anteriores')
       +tbKp('','ADELANTOS',tbN(adel),'piezas',adel>0?'de días siguientes':'nada de días siguientes');
     banner=tbBanner(progCT>0?llevan:prodT,progCT,deben,'piezas','',sumR>0?Math.round((deben-llevan)/sumR*60):0,falt);
