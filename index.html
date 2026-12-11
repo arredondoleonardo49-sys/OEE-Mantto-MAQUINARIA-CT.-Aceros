@@ -925,6 +925,8 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 /* Enlace a la especificación del modelo o folio (ingenieria.lineaitalia.net) en el Programa del día */
 .esp-lnk{margin-left:7px;font-size:10px;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid rgba(74,158,255,.4);color:#4a9eff;text-decoration:none;white-space:nowrap;vertical-align:1px}
 .esp-lnk:hover{background:rgba(74,158,255,.14);color:#7cb8ff}
+.esp-lnk.esp-sin{border-color:rgba(160,160,160,.35);color:#8a8f98;cursor:help}
+.esp-lnk.esp-sin:hover{background:none;color:#8a8f98}
 .programa-row-done td{background:rgba(62,207,142,.06);color:var(--text3)}
 .programa-row-done td:first-child{background:rgba(62,207,142,.1)}
 .programa-table tbody tr:hover td{background:var(--bg3)}
@@ -7240,10 +7242,20 @@ function especInfo(mod,parte,ruta){
     for(const k of c) if(k&&E._x[k]) return {tipo:'modelo',clave:E._x[k],path:E.m[E._x[k]]};
     return null;
   };
-  // Folio primero (un especial lleva la especificación del folio); luego el modelo base (Ruta) y el modelo
+  // Folio primero (un especial lleva la especificación del folio); luego el modelo base (Ruta) y el modelo.
+  // Un folio NUNCA usa la especificación de su modelo base: el folio cambia el diseño (Leonardo, 2026-12-11).
+  // Sin especificación del folio → su carátula (Carátulas de Folios); sin ninguna → «Sin esp.», nunca la del modelo base.
   const M=String(mod==null?'':mod).trim();
-  let r=/^#?F[A-Z]?-?\d{3,5}/i.test(M)?busca(M):null;
-  if(!r && ruta) r=busca(ruta);
+  const fol=(M.toUpperCase().match(/^#?F[A-Z]?-?(\d{3,5})/)||[])[1];
+  if(fol){
+    const r=busca(M); if(r&&r.tipo==='folio') return r;
+    const k='F'+fol;
+    if(E.f[k]) return {tipo:'folio',clave:k,path:E.f[k]};
+    if(E.c&&E.c[k]) return {tipo:'caratula',clave:k,path:E.c[k]};
+    return {tipo:'folio',clave:k,path:null};
+  }
+  let r=null;
+  if(ruta) r=busca(ruta);
   if(!r && !/^\d{6,}$/.test(M)) r=busca(M);
   if(!r && parte && (/^\d{6,}$/.test(M)||!M)){
     const P=String(parte).toUpperCase(), cs=[];
@@ -7257,7 +7269,10 @@ function especInfo(mod,parte,ruta){
 function especUrl(path){ const E=window.ESPECIFICACIONES; return ((E&&E.base)||'https://ingenieria.lineaitalia.net/files/')+encodeURIComponent(btoa(unescape(encodeURIComponent(path)))); }
 function especLinkHtml(mod,parte,ruta){
   const r=especInfo(mod,parte,ruta); if(!r) return '';
-  const nom=r.tipo==='folio'?'del folio '+r.clave.replace(/^F/,'F-'):'del modelo '+r.clave;
+  const fo=r.clave.replace(/^F/,'F-');
+  if(!r.path) return `<span class="esp-lnk esp-sin" title="El folio ${escH(fo)} todavía no tiene especificación ni carátula en ingenieria.lineaitalia.net (o el índice del OEE aún no las tiene). No se muestra la del modelo base porque el folio cambia el diseño.">📄 Sin esp.</span>`;
+  if(r.tipo==='caratula') return `<a class="esp-lnk" href="${especUrl(r.path)}" target="_blank" rel="noopener" title="El folio ${escH(fo)} no tiene especificación en ingenieria.lineaitalia.net: abre su carátula (dibujo del folio)" onclick="event.stopPropagation()">📄 Folio</a>`;
+  const nom=r.tipo==='folio'?'del folio '+fo:'del modelo '+r.clave;
   return `<a class="esp-lnk" href="${especUrl(r.path)}" target="_blank" rel="noopener" title="Abrir la especificación ${escH(nom)} (ingenieria.lineaitalia.net)" onclick="event.stopPropagation()">📄 Esp.</a>`;
 }
 let _imgKeys=null;
