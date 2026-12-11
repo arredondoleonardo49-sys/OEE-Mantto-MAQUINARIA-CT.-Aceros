@@ -3784,48 +3784,19 @@ function pzGuardarMedida(rec,rIdx,largo,tipo){
 // marcarlas. Solo programas de los últimos PEND_ATRASO_DIAS días hábiles; no toca consumos capturados a mano ni notas.
 let _pzRelleno=0;
 function pzProgramarRelleno(){ clearTimeout(_pzRelleno); _pzRelleno=setTimeout(()=>{ try{ pzRellenarCortadas(); }catch(e){ console.warn('relleno de consumo',e); } },1500); }
-// Líder e Ingeniería también lo llenan (Leonardo, 2026-12-11), para que no dependa de que el OEE del operador de GW1/GW2 esté
-// abierto. Solo el consumo automático (largo × piezas de las OPs ya cortadas); los cortes y la captura a mano siguen siendo del
-// Operador. Antes de escribir leen el programa fresco de la nube, para no pisar un corte que el operador acabe de marcar.
-function pzRellenaSupervisor(){ return !!currentUser&&(currentUser.role==='lider'||currentUser.role==='ingeniero'); }
-// Filas cortadas sin consumo cuya pieza ya tiene largo en la base (lo que se llenaría), sin cambiar nada.
-function pzPorRellenar(rec){
-  const cortes=progCortesParse(rec.cortes), cd=rec.cortadoColIdx!=null?rec.cortadoColIdx:-1, n=Math.max(0,(rec.rows||[]).length-1), out=[];
-  for(let r=0;r<n;r++){
-    const row=rec.rows[r+1]; if(!row) continue;
-    if(!((cortes[r]&&cortes[r].on)||row[cd]===true)) continue;
-    const cell=String(row[rec.obsColIdx]==null?'':row[rec.obsColIdx]).trim();
-    if(cell&&cell.charAt(0)!=='§') continue;
-    if(progConsRow(rec,r).has||!pzMedida(rec,r)||!(progQty(rec,r)>0)) continue;
-    out.push(r);
-  }
-  return out;
-}
-let _pzRellenoFresco=0;
-function pzRellenarFresco(desde){
-  if(_pzRellenoFresco&&Date.now()-_pzRellenoFresco<60000) return;
-  _pzRellenoFresco=Date.now();
-  gasRequest({action:'read', sheet:'Programa_Dia', since:desde},
-    (data)=>{
-      try{
-        const rows=(data&&data.rows)||[];
-        if(rows.length){ programaDia=mergeProgramaDia(programaDia,parseCloudRows(rows).map(normProgRec)); saveProgramaDiaLS(); }
-      }catch(e){ console.warn('relleno: lectura del programa',e); return; }
-      _pzRellenoFresco=0;
-      pzRellenarCortadas(true);
-    },
-    ()=>{ /* sin conexión: se intenta en la siguiente sincronización */ });
-}
-function pzRellenarCortadas(fresco){
+function pzRellenarCortadas(){
   if(!currentUser||!piezasMedidas.length) return 0;
   const hoy=todayStr(); let desde=hoy; for(let k=0;k<PEND_ATRASO_DIAS;){ desde=isoAddDays(desde,-1); const w=isoDow(desde); if(w!==0&&w!==6) k++; }
-  const lista=programaDia.filter(r=>r&&progIsTubRec(r)&&r.obsColIdx>=0&&String(r.fecha)>=desde&&String(r.fecha)<=hoy)
-    .filter(rec=>canCutProgramaRec(rec)||pzRellenaSupervisor());
-  if(!fresco && lista.some(rec=>!canCutProgramaRec(rec)&&pzPorRellenar(rec).length)){ pzRellenarFresco(desde); return 0; }
   let total=0;
-  lista.forEach(rec=>{
+  programaDia.filter(r=>r&&progIsTubRec(r)&&r.obsColIdx>=0&&String(r.fecha)>=desde&&String(r.fecha)<=hoy).forEach(rec=>{
+    if(!canCutProgramaRec(rec)) return;
+    const cortes=progCortesParse(rec.cortes), cd=rec.cortadoColIdx!=null?rec.cortadoColIdx:-1, n=Math.max(0,(rec.rows||[]).length-1);
     let cambio=0;
-    pzPorRellenar(rec).forEach(r=>{ if(progTubConsAuto(rec,r,true)) cambio++; });
+    for(let r=0;r<n;r++){
+      const row=rec.rows[r+1]; if(!row) continue;
+      if(!((cortes[r]&&cortes[r].on)||row[cd]===true)) continue;
+      if(progTubConsAuto(rec,r,true)) cambio++;
+    }
     if(!cambio) return;
     rec.updatedAt=new Date().toISOString(); progSave(rec); syncTubFromPrograma(rec.fecha,rec.machine); total+=cambio;
   });
