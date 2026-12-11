@@ -3121,6 +3121,31 @@ function progCtTabla(wb){
 // a la franja del hora por hora en que se cortó, y queda en el Sheet con su bitácora (fecha, turno, franja).
 // Líder e Ingeniería ven y suben programas y consultan el avance, pero no registran cortes ni observaciones.
 const PROG_GRUPO={'GW1':['GW1','GW2'],'GW2':['GW1','GW2'],'Laser de Cama':['Laser de Cama']};
+// ── Programa de la otra máquina (Leonardo, 2026-12-11) ──
+// El operador que trabaja en una máquina (en Registro: GW2) puede cortar el programa de la otra del grupo (GW1): toca su
+// etiqueta arriba del programa y confirma. Las OPs que marque quedan cortadas en el programa de GW1, sus piezas van al hora
+// por hora de la máquina donde está (GW2) y el corte guarda esa máquina (cuenta en su meta y solo ahí se desmarca).
+// Se recuerda en este equipo para esa cuenta, esa máquina y ese día.
+const SK_PROG_OTRA='oee_prog_otra_v1';
+let progOtra=null; try{ progOtra=JSON.parse(localStorage.getItem(SK_PROG_OTRA)||'null'); }catch(e){ progOtra=null; }
+function progVerMaquina(sel,ct){
+  const base=progKeyFor(sel,ct), o=progOtra; if(!base) return base;
+  if(o&&currentUser&&o.uid===currentUser.id&&o.fecha===todayStr()&&o.trabajo===sel&&o.ver!==sel&&(PROG_GRUPO[sel]||[]).includes(o.ver)) return o.ver;
+  return base;
+}
+function progElegirMaq(m){
+  const sel=document.getElementById('reg-machine')?.value, ct=document.getElementById('reg-ct')?.value, base=progKeyFor(sel,ct);
+  if(!currentUser||!base||!(PROG_GRUPO[base]||[]).includes(m)||progVerMaquina(sel,ct)===m) return;
+  if(m===base) progOtra=null;
+  else {
+    if(canCutPrograma() && !confirm(`¿Vas a cortar el programa de ${m} en la ${sel}?\n\nLas OPs que marques quedan cortadas en el programa de ${m} y sus piezas se suman al hora por hora de ${sel}, la máquina donde estás.\n\nPara regresar al programa de ${sel}, toca «${sel}» arriba del programa.`)) return;
+    progOtra={uid:currentUser.id,fecha:todayStr(),trabajo:sel,ver:m};
+  }
+  try{ if(progOtra) localStorage.setItem(SK_PROG_OTRA,JSON.stringify(progOtra)); else localStorage.removeItem(SK_PROG_OTRA); }catch(e){}
+  renderProgramaDia(true);
+}
+// Máquina a la que cuenta una fila del programa: la que la cortó si fue otra (programa de la otra máquina), si no la del programa
+function progFilaMaq(rec,c){ return (c&&c.on&&c.m)?c.m:rec.machine; }
 // Pestañas de la semana (lunes a viernes): se ve y se sube el programa de cualquier día.
 let progSelFecha='';          // día elegido; '' = el día de Registro
 let progSub='hoy';            // se deriva del día elegido: 'ant' (antes del día de Registro) · 'hoy' · 'sig' (después: se adelanta)
@@ -3142,17 +3167,18 @@ function progSetDia(iso){
 function progSemana(n){ progSetDia(isoAddDays(progTargetFecha(),7*n)); }
 function ymd(iso){ return String(iso||'').replace(/-/g,''); }
 function isoFromYmd(v){ v=String(v||''); return /^\d{8}$/.test(v)?v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6,8):''; }
-// Bitácora de cortes: "fila,1|0,piezas,AAAAMMDD,turno,franja,marca;…" (compacta: viaja en la URL del Sheet)
+// Bitácora de cortes: "fila,1|0,piezas,AAAAMMDD,turno,franja,marca[,máquina];…" (compacta: viaja en la URL del Sheet).
+// «máquina» solo si la cortó otra máquina del grupo (programa de GW1 cortado en la GW2).
 function progCortesParse(str){
   const m={};
   String(str||'').split(';').forEach(p=>{
     if(!p) return; const a=p.split(','); const r=parseInt(a[0]); if(isNaN(r)) return;
-    m[r]={on:a[1]==='1',q:Number(a[2])||0,f:a[3]||'',t:parseInt(a[4])||0,i:parseInt(a[5])||0,ts:a[6]||''};
+    m[r]={on:a[1]==='1',q:Number(a[2])||0,f:a[3]||'',t:parseInt(a[4])||0,i:parseInt(a[5])||0,ts:a[6]||'',m:a[7]||''};
   });
   return m;
 }
 function progCortesStr(m){
-  return Object.keys(m).map(Number).sort((a,b)=>a-b).map(r=>{ const c=m[r]; return [r,c.on?1:0,c.q,c.f,c.t,c.i,c.ts].join(','); }).join(';');
+  return Object.keys(m).map(Number).sort((a,b)=>a-b).map(r=>{ const c=m[r]; return [r,c.on?1:0,c.q,c.f,c.t,c.i,c.ts].concat(c.m?[c.m]:[]).join(','); }).join(';');
 }
 // Avances parciales de una OP (p. ej. maquila de 500 pzas que se corta a lo largo del día): cada avance suma sus piezas a la
 // franja del hora por hora en que se registró. Al marcar la OP como cortada solo se suman las que falten.
@@ -3497,11 +3523,14 @@ function programaToggleCut(fecha,machine,rIdx,checked,el){
   if(progIsCompleted(rec)){ revert(); progMsg('Este programa está completado: reábrelo para corregirlo.',amber); return; }
   if(checked && !progConfirmarAdelanto(rec)){ revert(); return; }
   const c=progCtx(), ct=rec.ct||PROGRAMA_MACHINE_CT[machine];
-  if(progKeyFor(c.machine,c.ct)!==machine||c.ct!==ct){ revert(); progMsg(progIsCtRec(rec)?'Selecciona en Registro una máquina de este centro de trabajo.':'Selecciona la máquina de este programa en Registro.',amber); return; }
+  // también el programa de la otra máquina del grupo, si el operador lo eligió y confirmó (sus piezas van a la máquina donde está)
+  if(progVerMaquina(c.machine,c.ct)!==machine||c.ct!==ct){ revert(); progMsg(progIsCtRec(rec)?'Selecciona en Registro una máquina de este centro de trabajo.':'Selecciona la máquina de este programa en Registro.',amber); return; }
   // Programa del CT (Est. Muebles / Troqueles): solo se registra la salida de la OP (hora y turno), sin sumar al hora por hora
   const ctRec=progIsCtRec(rec);
   const ci=rec.cortadoColIdx!=null?rec.cortadoColIdx:0;
   const cortes=progCortesParse(rec.cortes), prev=cortes[rIdx], qOP=ctRec?0:progQty(rec,rIdx);
+  // un corte se desmarca solo desde la máquina a cuyo hora por hora se sumó
+  if(!checked && prev && prev.on && !ctRec && progFilaMaq(rec,prev)!==c.machine){ const mq=progFilaMaq(rec,prev); revert(); progMsg(`Esa OP se cortó en la ${mq} y sus piezas están en su hora por hora: desmárcala desde la ${mq}${mq!==machine?` (programa de ${machine})`:''}.`,amber); return; }
   // Si la OP ya llevaba avances registrados, al marcarla como cortada solo se suman las piezas que faltaban
   const yaAv=ctRec?0:Math.min(qOP,progAvSum(progAvParse(rec.avances),rIdx)), q=Math.max(0,qOP-yaAv);
   const ti=(TURNOS_CT[ct]||[]).indexOf(c.turno);
@@ -3511,7 +3540,7 @@ function programaToggleCut(fecha,machine,rIdx,checked,el){
     if(idx<0 && ctRec) idx=0;
     if(idx<0){ revert(); progMsg('No se pudo ubicar la franja del turno.',amber); return; }
     if(q>0 && !progHoraListo(c)){ revert(); progMsg('Espera un momento: se está cargando el hora por hora de este turno.',amber); return; }
-    cortes[rIdx]={on:true,q,f:ymd(c.fecha),t:ti,i:idx,ts:Date.now().toString(36)};
+    cortes[rIdx]={on:true,q,f:ymd(c.fecha),t:ti,i:idx,ts:Date.now().toString(36),m:(!ctRec&&c.machine!==machine)?c.machine:''};
   } else {
     const was=(prev&&prev.on)?prev:null;
     if(was && was.q>0){
@@ -3535,7 +3564,7 @@ function programaToggleCut(fecha,machine,rIdx,checked,el){
   if(autoCons) syncTubFromPrograma(fecha,machine);
   if(el) try{ el.blur(); }catch(e){}
   if(ctRec) progMsg(checked?'✓ Salida de la OP registrada':'✓ Salida desmarcada');
-  else progMsg(checked?`✓ Corte registrado${q>0?` · +${q} pzas en ${progFranjaLabel(c.turno,idx)}`:''}${yaAv>0?` (las otras ${yaAv} ya estaban en sus avances)`:''}${autoCons&&checked?' · consumo con la medida de la base':''}`:`✓ Corte desmarcado${yaAv>0?` · sus avances (${yaAv} pzas) se conservan`:''}`);
+  else progMsg(checked?`✓ Corte registrado${q>0?` · +${q} pzas en ${c.machine!==machine?c.machine+' · ':''}${progFranjaLabel(c.turno,idx)}`:''}${yaAv>0?` (las otras ${yaAv} ya estaban en sus avances)`:''}${autoCons&&checked?' · consumo con la medida de la base':''}`:`✓ Corte desmarcado${yaAv>0?` · sus avances (${yaAv} pzas) se conservan`:''}`);
   renderProgramaDia(true);
   try{ renderDashboard(); }catch(e){}
 }
@@ -3546,7 +3575,7 @@ function progAvCheck(fecha,machine,rIdx){
   const rec=getProgramaRecord(fecha,machine); if(!rec||!rec.rows[rIdx+1]) return null;
   if(progIsCompleted(rec)){ progMsg('Este programa está completado: reábrelo para corregirlo.',amber); return null; }
   const c=progCtx(), ct=rec.ct||PROGRAMA_MACHINE_CT[machine];
-  if(c.machine!==machine||c.ct!==ct){ progMsg('Selecciona la máquina de este programa en Registro.',amber); return null; }
+  if(c.machine!==machine||c.ct!==ct){ progMsg(progVerMaquina(c.machine,c.ct)===machine?`En el programa de ${machine} marca la OP completa cuando la termines; los avances parciales se registran en la ${machine}.`:'Selecciona la máquina de este programa en Registro.',amber); return null; }
   if(!progHoraListo(c)){ progMsg('Espera un momento: se está cargando el hora por hora de este turno.',amber); return null; }
   return {rec,c,ct,ti:(TURNOS_CT[ct]||[]).indexOf(c.turno)};
 }
@@ -4484,14 +4513,16 @@ function progEsMaquilaFila(rec,row){
 // La maquila (tiene días para cortarse) solo cuenta el día en que se corta: así no infla la meta ni el ritmo mientras está en plazo.
 function progProgramadasEfectivas(machine,fecha){
   let total=0, any=false;
+  const grupo=PROG_GRUPO[machine]||[machine];
   programaDia.forEach(rec=>{
-    if(!rec||rec.machine!==machine) return;
-    if(rec.fecha===fecha) any=true;
+    if(!rec||!grupo.includes(rec.machine)) return;
+    if(rec.fecha===fecha&&rec.machine===machine) any=true;
     const ci=progCantCol(rec); if(ci<0) return;
     const cortes=progCortesParse(rec.cortes), av=progAvParse(rec.avances);
     (rec.rows||[]).slice(1).forEach((row,r)=>{
       const q=parseFloat(row[ci]); if(!(q>0)) return;
       const c=cortes[r], cutIso=(c&&c.on&&c.f)?isoFromYmd(c.f):'';
+      if(progFilaMaq(rec,c)!==machine) return;   // la cortó (o es de) otra máquina del grupo: cuenta allá
       if(progEsMaquilaFila(rec,row)){
         // Maquila: cuentan las piezas cortadas ese día (sus avances del día + lo que faltaba si ese día se marcó como cortada)
         const n=Math.min(q,progAvSum(av,r,fecha)+(cutIso===fecha?Math.max(0,q-progAvSum(av,r)):0));
@@ -4531,10 +4562,16 @@ function progAdelantadoPrevio(machine,fecha){
 // No cambia lo que se captura en Registrar turno ni los reportes (esos usan progProgramadasEfectivas).
 function progProgramadasTablero(machine,fecha){
   let total=0, any=false;
+  const grupo=PROG_GRUPO[machine]||[machine];
   programaDia.forEach(rec=>{
-    if(!rec||rec.machine!==machine) return;
+    if(!rec||!grupo.includes(rec.machine)) return;
     const ci=progCantCol(rec); if(ci<0) return;
     const cortes=progCortesParse(rec.cortes), av=progAvParse(rec.avances), rows=(rec.rows||[]).slice(1);
+    // de la otra máquina del grupo solo cuentan las filas que se cortaron aquí (programa de GW1 cortado en la GW2)
+    if(rec.machine!==machine){
+      rows.forEach((row,r)=>{ const c=cortes[r], q=parseFloat(row[ci]); if(!(q>0)||!c||!c.on||c.m!==machine||isoFromYmd(c.f)!==fecha) return; total+=Math.max(0,q-Math.min(q,progAvSum(av,r)-progAvSum(av,r,fecha))); any=true; });
+      return;
+    }
     const cutIso=r=>{ const c=cortes[r]; return (c&&c.on&&c.f)?isoFromYmd(c.f):''; };
     // Programa de un día siguiente que se adelanta: solo cuenta lo que se cortó hoy; lo que falta es del día de ese
     // programa, no faltante de hoy (no se mezclan las piezas de hoy con las de mañana; Leonardo, 2026-12-10)
@@ -4542,6 +4579,7 @@ function progProgramadasTablero(machine,fecha){
     const enCurso=!fut && (rec.fecha===fecha || rows.some((row,r)=>cutIso(r)===fecha || progAvSum(av,r,fecha)>0));
     rows.forEach((row,r)=>{
       const q=parseFloat(row[ci]); if(!(q>0)) return;
+      if(progFilaMaq(rec,cortes[r])!==machine) return;   // la cortó la otra máquina del grupo: cuenta allá
       const ci2=cutIso(r), avHoy=progAvSum(av,r,fecha), avOtros=Math.min(q,progAvSum(av,r)-avHoy);
       if(fut && !ci2 && avHoy>0){ total+=Math.min(q,avHoy); any=true; return; }   // avance parcial de hoy en el programa siguiente
       if(progEsMaquilaFila(rec,row)){
@@ -4847,6 +4885,8 @@ function renderProgramaTable(rec){
   const body=rows.slice(1);
   const cortadoColIdx=rec.cortadoColIdx!=null?rec.cortadoColIdx:-1;
   const canCut=canCutProgramaRec(rec) && !progIsCompleted(rec);
+  // programa de la otra máquina (GW1 cortado en la GW2): solo OPs completas, sin avances parciales
+  const otraMaq=!progIsCtRec(rec) && document.getElementById('reg-machine')?.value!==rec.machine;
   const cortes=progCortesParse(rec.cortes), avs=progAvParse(rec.avances);
   const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   if(progIsLamRec(rec) && !(rec.obsColIdx>=0)) progEnsureObsCol(rec);
@@ -4891,7 +4931,7 @@ function renderProgramaTable(rec){
       // Avance parcial (OPs grandes que se cortan a lo largo del día): botón para el Operador; los demás ven cuántas van
       const avTip=`Van ${avR} de ${qR} pzas cortadas`;
       if(isDone&&cc&&cc.on&&progIsCtRec(rec)) tip=tip.replace(/^Cortado el /,'Salió el ');
-      const avHtml=(!isDone&&qR>1&&!progIsCtRec(rec))?(canCut?`<button type="button" class="prog-av-btn${avR>0?' has':''}" title="${avR>0?esc(avTip)+' · ':''}Registrar cuántas piezas llevas de esta OP (entran al hora por hora en la hora actual)" onclick="progAvanceDlg('${rec.fecha}','${rec.machine}',${rIdx})">${avR>0?`${fmtN(avR,0)}/${fmtN(qR,0)}`:'＋ avance'}</button>`:(avR>0?`<div class="prog-av-ro" title="${esc(avTip)}">${fmtN(avR,0)}/${fmtN(qR,0)}</div>`:'')):'';
+      const avHtml=(!isDone&&qR>1&&!progIsCtRec(rec))?((canCut&&!otraMaq)?`<button type="button" class="prog-av-btn${avR>0?' has':''}" title="${avR>0?esc(avTip)+' · ':''}Registrar cuántas piezas llevas de esta OP (entran al hora por hora en la hora actual)" onclick="progAvanceDlg('${rec.fecha}','${rec.machine}',${rIdx})">${avR>0?`${fmtN(avR,0)}/${fmtN(qR,0)}`:'＋ avance'}</button>`:(avR>0?`<div class="prog-av-ro" title="${esc(avTip)}">${fmtN(avR,0)}/${fmtN(qR,0)}</div>`:'')):'';
       return `<td style="text-align:center"><input type="checkbox" class="programa-cortado-check" ${isDone?'checked':''} ${canCut?'':'disabled'} title="${esc(tip)}" onchange="programaToggleCut('${rec.fecha}','${rec.machine}',${rIdx},this.checked,this)">${hora?`<div class="prog-hc" title="${esc(tip)}">${esc(hora)}</div>`:''}${avHtml}</td>`;
     }
     if(c.k==='cons'){
@@ -5285,8 +5325,10 @@ function renderProgramaDia(force){
 
   const ct=document.getElementById('reg-ct').value;
   const selMachine=document.getElementById('reg-machine').value;
-  // Est. Muebles / Troqueles (salvo Laser de Cama): se ve el programa de todo el centro de trabajo
-  const machine=progKeyFor(selMachine,ct)||selMachine, ctMode=PROG_CT_MACHINES.includes(machine);
+  // Est. Muebles / Troqueles (salvo Laser de Cama): se ve el programa de todo el centro de trabajo.
+  // GW1/GW2: el de la otra máquina si se eligió en sus etiquetas (se corta en la máquina de Registro)
+  const machine=progVerMaquina(selMachine,ct)||selMachine, ctMode=PROG_CT_MACHINES.includes(machine);
+  const propia=progKeyFor(selMachine,ct)||selMachine, enOtra=machine!==propia;
   const regFecha=progRegFecha();
   const fecha=progTargetFecha();
   updateProgramaTabState(selMachine);
@@ -5321,7 +5363,10 @@ function renderProgramaDia(force){
       if(!r) return canUpload?`<div class="programa-status-chip pend">${ic('alertCircle',11)} ${m} — sin cargar</div>`:'';
       const st=progStats(r), pct=st.total?Math.round(st.done/st.total*100):0;
       const done=progIsCompleted(r);
-      return `<div class="programa-status-chip ${done||pct===100?'ok':'pend'}" style="${m===machine?'outline:1px solid var(--blue)':''}" title="${st.done} de ${st.total} filas · ${fmt2(st.pzDone)} de ${fmt2(st.pz)} pzas">${ic('target',11)} ${m} — ${done?'completado ✓':st.done+'/'+st.total+' ('+pct+'%)'}</div>`;
+      // GW1/GW2: la etiqueta de la otra máquina abre su programa (para cortarlo en la máquina de Registro)
+      const alt=!ctMode&&m!==machine&&(PROG_GRUPO[propia]||[]).length>1&&(PROG_GRUPO[propia]||[]).includes(m);
+      const tip=alt?(m===propia?` · Clic: regresar al programa de ${m}`:` · Clic: ver y cortar el programa de ${m} en la ${selMachine}`):'';
+      return `<div class="programa-status-chip ${done||pct===100?'ok':'pend'}" style="${m===machine?'outline:1px solid var(--blue)':''}${alt?';cursor:pointer':''}"${alt?` role="button" onclick="progElegirMaq('${m}')"`:''} title="${st.done} de ${st.total} filas · ${fmt2(st.pzDone)} de ${fmt2(st.pz)} pzas${tip}">${ic('target',11)} ${m} — ${done?'completado ✓':st.done+'/'+st.total+' ('+pct+'%)'}${alt?(m===propia?' ↩':' ⇄'):''}</div>`;
     }).join('');
   }
   if(statusRow) statusRow.innerHTML='';
@@ -5350,11 +5395,14 @@ function renderProgramaDia(force){
     aviso=`<div class="programa-aviso">✓ Marca cada OP cuando sale terminada de <b>${PROGRAMA_MACHINE_CT[machine]}</b>: queda la hora y el turno (${(c.turno||'').split(' (')[0]}, ${c.fecha}).${progSub==='sig'?' <span style="color:var(--amber)">Estás registrando por adelantado el programa del '+fecha+'.</span>':''}</div>`;
   } else if(canCut && !completed){
     const idx=progFranjaIdx(c.turno,new Date());
-    aviso=`<div class="programa-aviso">⏱ Cada fila que marques suma sus piezas al hora por hora de <b>${machine}</b> · ${(c.turno||'').split(' (')[0]} · <b>${idx>=0?progFranjaLabel(c.turno,idx):'—'}</b> (${c.fecha}). Si una OP grande se corta en varias horas, usa <b>＋ avance</b> para anotar cuántas llevas.${progSub==='sig'?' <span style="color:var(--amber)">Estás cortando por adelantado el programa del '+fecha+'.</span>':''}</div>`;
+    aviso=`<div class="programa-aviso">⏱ Cada fila que marques suma sus piezas al hora por hora de <b>${escH(c.machine||machine)}</b> · ${(c.turno||'').split(' (')[0]} · <b>${idx>=0?progFranjaLabel(c.turno,idx):'—'}</b> (${c.fecha}).${enOtra?'':' Si una OP grande se corta en varias horas, usa <b>＋ avance</b> para anotar cuántas llevas.'}${progSub==='sig'?' <span style="color:var(--amber)">Estás cortando por adelantado el programa del '+fecha+'.</span>':''}</div>`;
   } else if(!canCut && !completed){
     aviso=ctMode?`<div class="programa-aviso" style="color:var(--text3)">👁 Modo seguimiento: las OPs terminadas las marca el Operador del centro, el Líder o Ingeniería.</div>`
       :`<div class="programa-aviso" style="color:var(--text3)">👁 Modo seguimiento: puedes ver el programa y lo ya cortado. Los cortes y observaciones los registra el Operador.</div>`;
   }
+  if(enOtra) aviso=`<div class="programa-aviso" style="background:rgba(74,158,255,.1);border:1px solid rgba(74,158,255,.45);color:var(--text);display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span>⇄ Programa de <b>${escH(machine)}</b> en la <b>${escH(selMachine)}</b>: cada OP que marques queda cortada en el programa de ${escH(machine)} y sus piezas se suman al hora por hora de ${escH(selMachine)}.</span>
+      <button class="btn" style="margin-left:auto;font-size:11px;padding:5px 12px;border:1px solid var(--border);background:var(--bg3);color:var(--text2)" onclick="progElegirMaq('${propia}')">↩ Volver al programa de ${escH(propia)}</button></div>`+aviso;
   if(progSub==='ant') aviso+=`<div class="programa-aviso" style="color:var(--text2)">🕘 Programa de un día anterior (<b>${progFechaLarga(fecha)}</b>). Lo que quede sin cortar se puede cortar hoy desde aquí. Si un programa de otro día en realidad era de este, usa <b>Mover fecha</b> para pasarlo aquí.</div>`;
   // Programa fechado después de hoy pero que ya se está cortando hoy → casi seguro se subió en la pestaña equivocada
   if(progSospechosoAdelanto(rec)){
