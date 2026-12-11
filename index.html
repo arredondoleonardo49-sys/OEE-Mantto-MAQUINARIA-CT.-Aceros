@@ -869,6 +869,13 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 .prog-cons-btn.known{border-color:rgba(74,158,255,.45);color:var(--blue)}
 .prog-cons-ro{color:var(--text);font-weight:500}
 .prog-cons-note{display:block;font-size:10px;color:var(--text3);margin-top:2px;white-space:normal;max-width:220px}
+.prog-igs-av{display:block;font-size:10px;font-weight:600;color:var(--amber);margin-top:2px;white-space:normal;max-width:220px;cursor:help}
+.prog-igs-av.falta{color:#f5a623}
+.prog-igs{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prog-igs-res{font-size:11px;font-weight:600;color:var(--text2);cursor:help}
+.prog-igs-res.falta{color:#f5a623}
+.prog-igs-res.rev{color:var(--amber)}
+.prog-igs-btn{font-size:11px;padding:4px 10px;border:1px solid var(--border);background:var(--bg3);color:var(--blue)}
 .prog-eq-td{text-align:right;font-family:'IBM Plex Mono',monospace;min-width:92px}
 .prog-eq-td small{display:block;font-size:10px;color:var(--text3);font-weight:400}
 .pcm-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -3799,6 +3806,317 @@ function pzRellenarCortadas(){
   }
   return total;
 }
+// ── Largo de cada pieza leído de su IGS (GW1 y GW2; Leonardo, 2026-12-11) ──
+// El OEE lee los IGS de la carpeta central «TUBO LASER - DIBUJOS POR MODELO» y mide cada pieza con el mismo motor de IGS Láser
+// Tubo, sin generar múltiples ni abrir esa plataforma. Las dos viven en arredondoleonardo49-sys.github.io y comparten el
+// navegador: se usa la carpeta que ya se eligió allá (IndexedDB «mt-carpeta», solo lectura) y su motor IGES (se toma de su página).
+// - Solo los renglones de GW1/GW2 que aún no tienen largo en la base (Piezas_Medidas), cortados o no: el largo queda listo y al
+//   marcar la OP como cortada el consumo se registra solo. Programas desde PEND_ATRASO_DIAS días hábiles atrás hasta los que vienen.
+// - Liga cada renglón con su IGS igual que Láser Tubo (nombre del dibujo, desempate por modelo, sin el modelo ni la versión, la
+//   Parte en la carpeta del modelo; un MULTIPLE se cambia por su pieza suelta) y respeta lo que se eligió a mano allá.
+// - Escribe con origen 'igs' solo donde no hay medida o la que hay es del IGS: nunca pisa lo capturado a mano. La misma pieza
+//   (Modelo + Parte) con largos distintos en el programa no se escribe.
+// - Lo que no se pudo medir queda en la base con largo 0 y su motivo (estado 'falta': el dibujo no está en la carpeta central;
+//   'revisar': varios IGS posibles, múltiple sin pieza suelta, no se pudo leer…), para que el aviso se vea en todos los equipos.
+//   Cuando el dibujo se sube, se mide en la siguiente revisión y el aviso se quita solo.
+// - Corre solo (al cargar, cada sincronización y cada 10 min) en los equipos con la carpeta y su permiso; si el navegador pide
+//   el permiso otra vez, Líder e Ingeniería lo dan con «📏 Leer IGS» en el Programa del día.
+const LT_URL='https://arredondoleonardo49-sys.github.io/Programaci-n-de-Laser-de-Tubo/', SK_IGSL='oee_igs_largo_v1';
+const IGSL={motor:null,idx:null,idxTs:0,perm:'',carpeta:'',ocupado:false,msg:'',err:'',ts:0,faltan:0,firma:''};
+let _igslCache=(()=>{ try{ return JSON.parse(localStorage.getItem(SK_IGSL))||{}; }catch(e){ return {}; } })();   // id del IGS → {m, s, l (mm)}
+const igsNorm=s=>String(s==null?'':s).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+// mismas reglas de nombre que IGS Láser Tubo (claveDibujo, esNombreMultiple, tokSuelta)
+const igsClave=s=>igsNorm(s).replace(/\.(IGS|IGES)(\.GZ)*$/,'').replace(/[-_()]/g,' ').replace(/\b(\d+)\s*PZ[AS]*\b/g,'$1PZ').replace(/\s+/g,' ').trim();
+const igsEsMult=s=>/(^|[^A-Z])(MUL|MULT|MULTIPLES?|MULTIPL|MULTIPE|MULTUIPLE)(?![A-Z])|\(\s*([2-9]|[1-9]\d+)\s*PZ(AS?|S)?\s*\)|(^|[^0-9.])([2-9]|[1-9]\d+)\s*PZ(AS?|S)?\s+(CON|Y)(?![A-Z])/.test(igsNorm(s));
+const igsTok=s=>new Set(igsNorm(s).replace(/\.(IGS|IGES)$/,'').replace(/\b\d+\s*PZ[AS]*\b/g,' ').replace(/(\d)\s*CM\b/g,'$1').replace(/[^A-Z0-9]+/g,' ').trim().split(' ')
+  .filter(t=>t&&!/^(MULTIPLES?|MULTIPL|MULTIPE|MULTUIPLE|MULT|MUL|PZ|PZA|PZAS|PZS|DE|LA|EL|Y)$/.test(t)).map(t=>/^[A-Z]{4,}$/.test(t)?t.replace(/(ES|S|E)$/,''):t));
+const igsLS=k=>{ try{ return JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ return {}; } };
+const igsEsc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+// Motor IGES de IGS Láser Tubo: el mismo bloque de su página (const IGES = (() => {…})();), así los dos miden igual
+async function igsMotor(){
+  if(IGSL.motor) return IGSL.motor;
+  const r=await fetch(LT_URL,{cache:'no-cache'}); if(!r.ok) throw new Error('No se pudo abrir IGS Láser Tubo para leer los IGS ('+r.status+')');
+  const t=await r.text(), i=t.indexOf('const IGES = (() => {'), j=i<0?-1:t.indexOf('\n})();',i);
+  if(i<0||j<0) throw new Error('No se encontró el lector de IGS en la página de IGS Láser Tubo');
+  const M=new Function(t.slice(i,j+6)+'\nreturn IGES;')();
+  if(!M||typeof M.inspect!=='function'||typeof M.parse!=='function') throw new Error('El lector de IGS de Láser Tubo cambió');
+  return IGSL.motor=M;
+}
+// Carpeta central que se eligió en IGS Láser Tubo en este navegador; null si no hay o no hay permiso (pedir: con un clic)
+async function igsCarpeta(pedir){
+  IGSL.perm='';
+  if(!window.indexedDB||!window.showDirectoryPicker) return null;
+  try{ if(indexedDB.databases){ const L=await indexedDB.databases(); if(!L.some(d=>d&&d.name==='mt-carpeta')) return null; } }catch(e){}
+  const h=await new Promise(ok=>{
+    let q; try{ q=indexedDB.open('mt-carpeta'); }catch(e){ return ok(null); }
+    q.onupgradeneeded=()=>{ try{ q.transaction.abort(); }catch(e){} };   // no existe: no se crea nada aquí
+    q.onerror=()=>ok(null); q.onblocked=()=>ok(null);
+    q.onsuccess=()=>{ const db=q.result; try{
+      if(!db.objectStoreNames.contains('h')){ db.close(); return ok(null); }
+      const g=db.transaction('h').objectStore('h').get('zzx'); g.onsuccess=()=>{ db.close(); ok(g.result||null); }; g.onerror=()=>{ db.close(); ok(null); };
+    }catch(e){ try{ db.close(); }catch(_){} ok(null); } };
+  });
+  if(!h||h.kind!=='directory') return null;
+  IGSL.carpeta=h.name;
+  let p='prompt'; try{ p=await h.queryPermission({mode:'read'}); }catch(e){}
+  if(p!=='granted'&&pedir){ try{ p=await h.requestPermission({mode:'read'}); }catch(e){} }
+  IGSL.perm=p;
+  return p==='granted'?h:null;
+}
+// Índice de la carpeta central: <raíz>/LÍNEA/MODELO/IGS/[sub]/archivo (y los sueltos en la carpeta del modelo), como Láser Tubo
+async function igsIndice(dir){
+  const ents=async d=>{ const o=[]; for await (const [n,e] of d.entries()) o.push([n,e]); return o; };
+  const lib=[], tareas=[];
+  const add=async(n,e,L,rel)=>{
+    if(/subiendo/i.test(n)) return;
+    if(/^(.+?)_(\d+)\s*PZA?S?_(.+?)\s+v(\d+)\s*\(([^)]*)\)\.(igs|iges)/i.test(n)) return;   // nombre del formato anterior de Ingeniería: Láser Tubo no lo liga
+    const path=dir.name+'/'+L.key+'/'+rel; if(/prototipo/i.test(path)) return;
+    let fl=null; try{ fl=await e.getFile(); }catch(err){}
+    const base=n.replace(/\.(igs|iges)(\.gz)*$/i,'').trim(), pz=igsNorm(base).match(/\b(\d+)\s*PZ[AS]*\b/), mult=igsEsMult(base)||/^MULTIPLES(\/|$)/i.test(L.sub);
+    const vieja=path.split('/').slice(0,-1).some(c=>/ANTERIOR|VIEJ|OBSOLET/.test(igsNorm(c)));
+    lib.push({id:'L:'+path,name:n,path,handle:e,size:fl?fl.size:0,modified:fl?fl.lastModified:0,L,
+      p:{pieza:base,clave:igsClave(base),n:pz&&(igsEsMult(base)||+pz[1]===1)?+pz[1]:null,multiple:mult,excluir:vieja?'anterior':(/MUESTRA/.test(igsNorm(path))?'muestra':'')}});
+  };
+  const leerModelo=async(dm,linea,modelo,todo)=>{
+    const key=linea?linea+'/'+modelo:modelo;
+    for(const [n,e] of (todo||await ents(dm))){
+      if(e.kind==='file'){ if(/\.(igs|iges)$/i.test(n)) await add(n,e,{linea,modelo,key,sub:'',raiz:true},n); continue; }
+      if(!/^IGE?S$/i.test(n.trim())) continue;   // ZZX y otras carpetas: no traen IGS que se liguen
+      const rec=async(d,sub)=>{ for(const [n2,e2] of await ents(d)){
+        if(e2.kind==='directory'){ await rec(e2,sub?sub+'/'+n2:n2); continue; }
+        if(/\.(igs|iges)$/i.test(n2)) await add(n2,e2,{linea,modelo,key,sub},n+'/'+(sub?sub+'/':'')+n2); } };
+      await rec(e,'');
+    }
+  };
+  // PROGRAMAS\<día>\<familia>\<modelo>\archivo (dibujos de un programa que aún no se pasan a su modelo): Láser Tubo no los liga
+  // y aquí tampoco; solo se anotan para decir dónde están (2026-12-11)
+  const prog=new Map(), sinMod=(k,m)=>{ const t=igsClave(String(m||'').replace(/[-\s]+[A-Z]{1,2}$/,'')); if(t&&k.startsWith(t+' ')) k=k.slice(t.length+1); return k.replace(/\s+V\d+(\s+\d+)?$/,'').trim(); };   // «_V1 (1)»: copia del archivo
+  const leerProg=async(d,rel)=>{ for(const [n,e] of await ents(d)){
+    if(e.kind==='directory'){ await leerProg(e,rel+'/'+n); continue; }
+    if(!/\.(igs|iges)$/i.test(n)) continue;
+    const mod=rel.split('/').pop(), k=igsClave(n), x={rel,name:n};
+    [k,sinMod(k,mod)].forEach(q=>{ if(!q) return; if(!prog.has(q)) prog.set(q,[]); if(!prog.get(q).includes(x)) prog.get(q).push(x); }); } };
+  for(const [ln,dl] of await ents(dir)){
+    if(dl.kind!=='directory') continue;
+    if(igsNorm(ln).trim()==='PROGRAMAS'){ try{ await leerProg(dl,ln); }catch(e){} continue; }
+    const todo=await ents(dl), hijos=todo.filter(([,e])=>e.kind==='directory');
+    // modelo puesto directo en la raíz, sin línea (así suben los operadores un modelo nuevo)
+    if(hijos.some(([n])=>/^(IGE?S|ZZX)$/i.test(n))||(!hijos.length&&todo.some(([n,e])=>e.kind==='file'&&/\.(igs|iges|zzx)$/i.test(n)))){ tareas.push([dl,'',ln,todo]); continue; }
+    hijos.forEach(([mn,dm])=>tareas.push([dm,ln,mn,null]));
+  }
+  let ti=0; const trab=async()=>{ while(ti<tareas.length){ const t=tareas[ti++]; try{ await leerModelo(t[0],t[1],t[2],t[3]); }catch(e){ console.warn('IGS: carpeta',t[1]+'/'+t[2],e); } } };
+  await Promise.all(Array.from({length:8},trab));
+  lib.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);   // mismo orden que Láser Tubo: los empates se resuelven igual
+  const vig=new Map(), viejos=new Map(), porModelo=new Map();
+  lib.forEach(f=>{ const m=f.p.excluir?viejos:vig; if(!m.has(f.p.clave)) m.set(f.p.clave,[]); m.get(f.p.clave).push(f);
+    if(!f.p.excluir){ if(!porModelo.has(f.L.key)) porModelo.set(f.L.key,[]); porModelo.get(f.L.key).push(f); } });
+  return {lib,vig,viejos,porModelo,prog,sinMod,n:lib.length};
+}
+// Largo en mm de un IGS (caché por archivo y fecha; también toma lo que ya midió Láser Tubo en este navegador)
+let _igsLTMeas=null;
+async function igsLargo(f){
+  const c=_igslCache[f.id]; if(c&&c.m===f.modified&&c.s===f.size&&c.l>0) return c.l;
+  if(!_igsLTMeas){ _igsLTMeas=new Map(); const m=igsLS('mt-meas'); Object.keys(m).forEach(k=>{ const x=/^v\d+\|(.+)\|(\d*)$/.exec(k), v=m[k]; if(x&&v&&v.ok&&v.len>0) _igsLTMeas.set(x[1]+'|'+x[2],v.len); }); }
+  let len=_igsLTMeas.get(f.id+'|'+f.modified)||0;
+  if(!(len>0)){
+    const M=await igsMotor(), fl=await f.handle.getFile();
+    let u=new Uint8Array(await fl.arrayBuffer());
+    while(u.length>2&&u[0]===0x1f&&u[1]===0x8b) u=new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const txt=new TextDecoder('latin1').decode(u), a=M.inspect(txt,null,undefined);
+    if(!a||!a.ok) throw new Error((a&&a.error)||'no se pudo medir');
+    const uf=M.parse(txt).unitFlag, k=uf===1?25.4:uf===4?1000:uf===10?10:1;
+    len=a.len*k;
+  }
+  if(!(len>0)) throw new Error('el IGS no trae largo');
+  _igslCache[f.id]={m:f.modified,s:f.size,l:len};
+  const ks=Object.keys(_igslCache); if(ks.length>1500) ks.slice(0,ks.length-1500).forEach(k=>delete _igslCache[k]);
+  try{ localStorage.setItem(SK_IGSL,JSON.stringify(_igslCache)); }catch(e){}
+  return len;
+}
+// Renglones de un programa de GW1/GW2 que se miden (como leerHojaPrograma + arreglarOps de Láser Tubo)
+function igsFilas(rec){
+  const rows=rec.rows||[], H=(rows[0]||[]).map(h=>igsNorm(h).replace(/\s+/g,' ').trim()), col=re=>H.findIndex(h=>re.test(h));
+  const cM=col(/^MODELO/), cP=col(/^PARTE/), cD=col(/DIBUJO/); if(cD<0) return [];
+  const v=(r,c)=>c>=0&&r[c]!=null?String(r[c]).trim():'';
+  const out=[];
+  rows.slice(1).forEach((r,i)=>{
+    const dib=v(r,cD), txt=(r||[]).join(' ');
+    if(!dib||/TOTAL/i.test(txt)||/#N\/A|#REF!/i.test(txt)) return;
+    if(/NO CORTAR/i.test(dib)||/DIBUJO EN (LA )?MAQUINA/.test(igsNorm(dib))) return;
+    const I=pzInfo(rec,i); if(!I.id) return;
+    out.push({r:i,ruta:v(r,cM),parte:v(r,cP),dibujo:dib,pz:I});
+  });
+  out.forEach(o=>{ const m=igsNorm(o.dibujo).match(/^IGUAL (?:A|QUE)\s+(.+)$/); if(!m) return;
+    const ref=m[1].trim(), suf=(igsNorm(o.ruta).match(/-([A-Z])$/)||[])[1];
+    const cand=out.filter(x=>x!==o&&!/^IGUAL /.test(igsNorm(x.dibujo))&&igsNorm(x.ruta).startsWith(ref));
+    const x=cand.find(x=>x.parte&&igsNorm(x.parte)===igsNorm(o.parte))||(suf&&cand.find(x=>igsNorm(x.ruta)===ref+'-'+suf));
+    if(x) o.dibujo=x.dibujo; });
+  out.forEach(o=>{ if(o.dibujo==='0'&&o.parte) o.dibujo=o.parte; });
+  return out;
+}
+// Renglón → su IGS de la carpeta central (ligarDibujos + buscarAlterno de Láser Tubo)
+function igsLigar(o,I){
+  const k=igsClave(o.dibujo), cand=I.vig.get(k)||[], ant=I.viejos.get(k)||[], elec=I.elec['D|'+k+'|'+igsNorm(o.ruta)];
+  let f=elec?cand.concat(ant).find(x=>x.id===elec):null, estado='ok';
+  if(!f&&cand.length===1) f=cand[0];
+  else if(!f&&cand.length>1){
+    const an=s=>igsNorm(s).replace(/^F[AC]?\s*-?\s*(\d{3,})/,'F$1').replace(/[^A-Z0-9]/g,'');
+    const mod=an(o.ruta).replace(/(\d)[A-Z]$/,'$1'), tok0=an(k.split(' ')[0]), tok=/\d/.test(tok0)?tok0:'';
+    const score=x=>{ const cs=x.path.split('/').slice(0,-1).map(an).filter(Boolean);
+      return (mod&&cs.some(c=>c===mod||(c.length>=3&&mod.length>=3&&(c.includes(mod)||mod.includes(c))))?4:0)+(tok&&cs.some(c=>c===tok)?2:tok&&cs.some(c=>c.startsWith(tok))?1:0); };
+    const sc=cand.map(x=>[x,score(x)]).sort((a,b)=>b[1]-a[1]||a[0].path.localeCompare(b[0].path));
+    if(sc[0][1]>0&&sc[0][1]>sc[1][1]) f=sc[0][0];
+    else if(cand.every(x=>x.size&&x.size===cand[0].size)) f=sc[0][0];   // el mismo dibujo copiado en varios modelos
+    else estado='ambiguo';
+  } else if(!f) estado=ant.length?'anterior':'sin';
+  if(!f&&estado==='sin'){
+    const an=s=>igsNorm(s).replace(/[^A-Z0-9]/g,''), modBase=igsNorm(o.ruta).trim().replace(/[-\s]+[A-Z]{1,2}$/,''), modTok=igsClave(modBase);
+    const enModelo=x=>!!modBase&&an(x.L.modelo)===an(modBase);
+    const limpia=s=>{ let q=igsClave(s); if(modTok&&q.startsWith(modTok+' ')) q=q.slice(modTok.length+1); return q.replace(/\s+V\d+$/,'').trim(); };
+    const elige=(q,solo)=>{ if(!q) return null; const c=(I.vig.get(q)||[]).filter(x=>!solo||enModelo(x)), m=c.filter(enModelo), l=m.length?m:c;
+      return l.length===1||(l.length>1&&l.every(x=>x.size&&x.size===l[0].size))?l[0]:null; };
+    const k2=limpia(o.dibujo); f=k2&&k2!==igsClave(o.dibujo)?elige(k2,false):null;
+    if(!f&&o.parte) f=elige(igsClave(o.parte),true);
+  }
+  return {f:f||null,estado:f?'ok':estado,n:cand.length};
+}
+// Pieza suelta de un MULTIPLE (sueltaDe de Láser Tubo): en la carpeta del modelo, fuera de MULTIPLES
+async function igsSuelta(o,f,I){
+  const k=f.id+'|'+igsNorm(o.parte||o.dibujo);
+  const cand=(I.porModelo.get(f.L.key)||[]).filter(x=>!x.p.multiple&&!(x.p.n>1)).sort((a,b)=>a.path.localeCompare(b.path));
+  const el=I.suelta[k]&&cand.find(x=>x.id===I.suelta[k]); if(el) return el;
+  const P=igsTok(o.parte||''), N=igsTok(igsNorm(f.p.pieza||f.name).split(/\bCON\b/)[0]), pal=t=>/^[A-Z]+$/.test(t);
+  const cubre=(C,T)=>{ const w=[...T].filter(pal); return w.length>0&&w.every(t=>C.has(t)); };
+  const sc=cand.map(x=>{ const C=igsTok(x.p.pieza||x.name); let s=0; C.forEach(t=>{ if(P.has(t)) s+=3; if(N.has(t)) s+=1; if(!P.has(t)&&!N.has(t)) s--; });
+    return {x,s,ok:cubre(C,P)||cubre(C,N),unaPz:/\b1\s*PZ/.test(igsNorm(x.name))?1:0}; }).filter(c=>c.ok&&c.s>0).sort((a,b)=>b.s-a.s||b.unaPz-a.unaPz);
+  if(!sc.length) return null;
+  const top=sc.filter(c=>c.s===sc[0].s&&c.unaPz===sc[0].unaPz);
+  if(top.length>1&&!top.every(c=>c.x.size&&c.x.size===top[0].x.size)){
+    // varias posibles: la que mide lo que mide cada pieza del múltiple (su largo ÷ piezas)
+    const n=f.p.n>1?f.p.n:+I.pzm[f.p.clave]||0; if(!(n>1)) return null;
+    let lM=0; try{ lM=await igsLargo(f); }catch(e){ return null; }
+    const ls=[]; for(const c of top){ try{ ls.push([c.x,await igsLargo(c.x)]); }catch(e){ return null; } }
+    const esp=lM/n, ok=ls.filter(([,l])=>l<=esp+1&&l>=esp*0.95-10).sort((a,b)=>Math.abs(a[1]-esp)-Math.abs(b[1]-esp));
+    return ok.length&&(ok.length===1||Math.abs(ok[0][1]-ok[1][1])<1)?ok[0][0]:null;
+  }
+  return sc[0].x;
+}
+// Resultado de un renglón: {estado:'ok', largo (cm), archivo} o {estado:'falta'|'revisar', nota}
+async function igsResolver(o,I){
+  const x=igsLigar(o,I);
+  if(!x.f){
+    if(x.estado==='ambiguo') return {estado:'revisar',nota:`Hay ${x.n} IGS con el nombre «${o.dibujo}» en la carpeta central; elige cuál en IGS Láser Tubo (Programa)`};
+    const k=igsClave(o.dibujo), p=(I.prog&&(I.prog.get(k)||I.prog.get(I.sinMod(k,o.ruta))))||[];
+    if(p.length) return {estado:'mover',donde:p[0].rel.replace(/\//g,'\\'),nota:`«${o.dibujo}» no está en LÍNEA\\MODELO\\IGS: está en ${p[0].rel.replace(/\//g,'\\')}${p.length>1?` (y ${p.length-1} más)`:''}. Pásalo a la carpeta IGS de su modelo para que se mida`};
+    if(x.estado==='anterior') return {estado:'falta',nota:`«${o.dibujo}» solo está en una carpeta de versión anterior`};
+    return {estado:'falta',nota:`«${o.dibujo}» no está en la carpeta central`};
+  }
+  let f=x.f;
+  // un IGS que el programa usa para partes distintas y que dice «CON» (809 LATERALES CON BARRA LATERAL) trae varias piezas juntas:
+  // su largo no es el de cada parte
+  if(o.combo) return {estado:'revisar',nota:`«${f.p.pieza}» trae varias piezas juntas (el programa lo usa para ${o.combo}); captura el largo de esta parte a mano`};
+  if(f.p.multiple){ const s=await igsSuelta(o,f,I); if(!s) return {estado:'revisar',nota:`«${f.p.pieza}» es un MULTIPLE y no se encontró su pieza suelta en la carpeta del modelo`}; f=s; }
+  else if(f.p.n>1) return {estado:'revisar',nota:`«${f.p.pieza}» trae ${f.p.n} piezas en el mismo IGS`};
+  try{ const mm=await igsLargo(f); return {estado:'ok',largo:Math.round(mm)/10,archivo:f.path.split('/').slice(1).join('\\')}; }
+  catch(e){ return {estado:'revisar',nota:`No se pudo leer «${f.name}»: ${e.message}`}; }
+}
+// Programas de GW1/GW2 que se revisan: desde PEND_ATRASO_DIAS días hábiles atrás (los cortados que aún llenan consumo) hasta los que vienen
+function igsProgramas(){
+  const hoy=todayStr(); let desde=hoy; for(let k=0;k<PEND_ATRASO_DIAS;){ desde=isoAddDays(desde,-1); const w=isoDow(desde); if(w!==0&&w!==6) k++; }
+  return programaDia.filter(r=>r&&progIsTubRec(r)&&String(r.fecha)>=desde);
+}
+const igsMedida=id=>piezasMedidas.find(x=>x&&x.id===id)||null;
+let _igsTimer=0;
+function igsProgramar(ms){ clearTimeout(_igsTimer); _igsTimer=setTimeout(()=>{ igsRevisar().catch(e=>console.warn('IGS',e)); },ms==null?3000:ms); }
+async function igsRevisar(opts){
+  opts=opts||{};
+  if(IGSL.ocupado||!currentUser) return;
+  // solo las piezas que aún no tienen largo en la base (o cuyo aviso hay que volver a revisar)
+  const pend=[], vistos=new Set();
+  igsProgramas().forEach(rec=>igsFilas(rec).forEach(o=>{ const e=igsMedida(o.pz.id); if(e&&Number(e.largo)>0) return;
+    const k=o.pz.id+'|'+igsClave(o.dibujo); if(vistos.has(k)) return; vistos.add(k); pend.push(Object.assign(o,{maquina:rec.machine})); }));
+  if(!pend.length&&!opts.pedir){ if(IGSL.faltan){ IGSL.faltan=0; igsPintar(); } return; }
+  IGSL.ocupado=true; IGSL.err='';
+  try{
+    const dir=await igsCarpeta(!!opts.pedir);
+    if(!dir){ igsPintar(); return; }
+    // la carpeta se vuelve a leer cada 10 min mientras falten dibujos (para tomar los que se suban), si no cada hora
+    if(!IGSL.idx||opts.pedir||Date.now()-IGSL.idxTs>(IGSL.faltan?10:60)*60e3){
+      IGSL.msg='Leyendo la carpeta '+dir.name+'…'; igsPintar();
+      IGSL.idx=await igsIndice(dir); IGSL.idxTs=Date.now();
+    }
+    const I=Object.assign({},IGSL.idx,{elec:igsLS('mt-elec'),suelta:igsLS('mt-suelta'),pzm:igsLS('mt-pzmult')});
+    // IGS con varias piezas juntas: el mismo dibujo (que dice «CON») para partes distintas de un programa
+    const combo=new Map();
+    igsProgramas().forEach(rec=>{ const porF=new Map();
+      igsFilas(rec).forEach(o=>{ const x=igsLigar(o,I); if(!x.f||x.f.p.multiple||!/\bCON\b/.test(igsNorm(x.f.p.pieza))) return; if(!porF.has(x.f.id)) porF.set(x.f.id,[]); porF.get(x.f.id).push(o); });
+      porF.forEach(l=>{ const ps=[...new Set(l.map(o=>igsNorm(o.parte)).filter(Boolean))]; if(ps.length>1) l.forEach(o=>combo.set(o.pz.id,ps.join(' y '))); }); });
+    pend.forEach(o=>{ if(combo.has(o.pz.id)) o.combo=combo.get(o.pz.id); });
+    IGSL.msg=`Midiendo ${pend.length} pieza${pend.length===1?'':'s'}…`; igsPintar();
+    const porId=new Map(), dud=new Set();
+    for(const o of pend){
+      const r=await igsResolver(o,I), id=o.pz.id;
+      const row={id,modelo:o.pz.modelo,parte:o.pz.parte,dibujo:o.pz.dibujo||o.dibujo,tubular:o.pz.tubular,maquina:o.maquina};
+      const prev=porId.get(id);
+      if(r.estado==='ok'){
+        if(prev&&prev.largo>0&&Math.abs(prev.largo-r.largo)>0.1+1e-6){ dud.add(id); continue; }
+        if(!prev||!(prev.largo>0)) porId.set(id,Object.assign(row,{largo:r.largo,archivo:r.archivo,estado:'',nota:'',donde:''}));
+      } else if(!prev) porId.set(id,Object.assign(row,{largo:0,archivo:'',estado:r.estado,nota:r.nota,donde:r.donde||''}));
+    }
+    dud.forEach(id=>{ const x=porId.get(id); porId.set(id,Object.assign(x,{largo:0,archivo:'',donde:'',estado:'revisar',nota:'La misma pieza (Modelo + Parte) tiene IGS de largos distintos en el programa'})); });
+    let nL=0, nA=0; const ahora=new Date().toISOString();
+    porId.forEach((row,id)=>{
+      const e=igsMedida(id);
+      if(e&&String(e.origen||'')!=='igs') return;                                  // capturada a mano: no se toca
+      if(e&&Number(e.largo)>0) return;                                              // ya la midió otro equipo o Láser Tubo
+      if(e&&!(row.largo>0)&&e.estado===row.estado&&e.nota===row.nota) return;      // mismo aviso: no se reescribe
+      const nr=Object.assign({},row,{origen:'igs',updatedBy:'OEE · IGS ('+(currentUser.name||currentUser.username||'')+')',updatedAt:ahora});
+      piezasMedidas=piezasMedidas.filter(x=>x&&x.id!==id).concat(nr); cloudUpsertRow('Piezas_Medidas',nr);
+      if(row.largo>0) nL++; else nA++;
+    });
+    if(nL||nA) pzSaveLS();
+    if(nL){ pzProgramarRelleno(); try{ progMsg(`📏 ${nL} pieza${nL===1?'':'s'} con su largo medido del IGS`); }catch(e){} }
+    IGSL.faltan=[...porId.values()].filter(x=>!(x.largo>0)).length; IGSL.ts=Date.now();
+  }catch(e){ IGSL.err=e.message; console.warn('IGS: lectura',e); }
+  finally{ IGSL.ocupado=false; IGSL.msg=''; igsPintar(true); }
+}
+// Aviso de un renglón sin largo: lo que se sabe de su IGS (de este equipo o de otro, por la base)
+function igsAvisoFila(rec,rIdx){
+  const I=pzInfo(rec,rIdx); if(!I.id) return null;
+  const e=igsMedida(I.id); if(!e||Number(e.largo)>0||!e.estado) return null;
+  return {estado:e.estado,falta:e.estado==='falta'||e.estado==='mover',nota:e.nota||'',dibujo:e.dibujo||I.dibujo};
+}
+function igsAvisoHtml(rec,rIdx){
+  const a=igsAvisoFila(rec,rIdx); if(!a) return '';
+  const tip=a.estado==='falta'?`${a.nota}. Súbelo a TUBO LASER - DIBUJOS POR MODELO (LÍNEA\\MODELO\\IGS): el largo se mide solo y el consumo se registra al marcar la OP.`:a.nota;
+  const txt=a.estado==='falta'?'Falta IGS: '+igsEsc(a.dibujo):a.estado==='mover'?'IGS fuera de su carpeta: '+igsEsc(a.dibujo):'IGS por revisar';
+  return `<span class="prog-igs-av${a.falta?' falta':''}" title="${igsEsc(tip)}">⚠ ${txt}</span>`;
+}
+// Resumen arriba del programa: piezas con largo y dibujos por cargar; «📏 Leer IGS» si el navegador pide el permiso de la carpeta
+function igsResumenHtml(rec){
+  if(!progIsTubRec(rec)) return '';
+  const filas=igsFilas(rec); if(!filas.length) return '';
+  let con=0; const falta=[], rev=[];
+  filas.forEach(o=>{ const e=igsMedida(o.pz.id); if(e&&Number(e.largo)>0){ con++; return; } if(e&&(e.estado==='falta'||e.estado==='mover')) falta.push(o); else if(e&&e.estado) rev.push(o); });
+  const lista=l=>[...new Set(l.map(o=>{ const e=igsMedida(o.pz.id); return `${o.pz.modelo} · ${o.dibujo}${e&&e.estado==='mover'?' (está en '+e.donde+')':''}`; }))].join('\n');
+  const tipF=falta.length?`Dibujos que faltan en TUBO LASER - DIBUJOS POR MODELO (LÍNEA\\MODELO\\IGS):\n${lista(falta)}`:'';
+  const tipR=rev.length?`IGS por revisar:\n${lista(rev)}`:'';
+  let h=`<span class="prog-igs-res" title="Piezas de este programa con su largo en la base de medidas (del IGS o capturado). Al marcar la OP como cortada el consumo se registra solo.">📏 ${con} / ${filas.length} con largo</span>`;
+  if(falta.length) h+=`<span class="prog-igs-res falta" title="${igsEsc(tipF)}">⚠ ${falta.length} IGS por cargar</span>`;
+  if(rev.length) h+=`<span class="prog-igs-res rev" title="${igsEsc(tipR)}">⚠ ${rev.length} por revisar</span>`;
+  if(IGSL.msg) h+=`<span class="prog-igs-res">${igsEsc(IGSL.msg)}</span>`;
+  else if(currentUser&&currentUser.role!=='operador'&&IGSL.perm&&IGSL.perm!=='granted'&&con<filas.length)
+    h+=`<button type="button" class="btn prog-igs-btn" onclick="igsRevisar({pedir:true})" title="Este navegador pide otra vez el permiso para leer la carpeta ${igsEsc(IGSL.carpeta)} (la de IGS Láser Tubo). Con un clic se leen los IGS y se mide el largo de las piezas que faltan. Si Chrome lo ofrece, elige «Permitir en cada visita» para que se haga solo.">📏 Leer IGS</button>`;
+  if(IGSL.err) h+=`<span class="prog-igs-res rev" title="${igsEsc(IGSL.err)}">⚠ No se pudieron leer los IGS</span>`;
+  return h;
+}
+function igsPintar(fin){
+  const pg=document.getElementById('page-registro'); if(!pg||!pg.classList.contains('active')) return;
+  if(fin){ try{ renderProgramaDia(true); }catch(e){} return; }   // avisos de cada renglón y resumen
+  const el=document.getElementById('programa-igs'); if(!el) return;
+  const rec=getProgramaRecord(el.dataset.fecha,el.dataset.machine); if(rec) el.innerHTML=igsResumenHtml(rec);
+}
+setInterval(()=>{ if(currentUser) igsProgramar(0); },10*60e3);
 // Mantiene el registro de Aprovechamiento (uno por máquina y día) igual al consumo real del programa.
 // La explosión, la merma y lo demás que ya tenga el registro se respetan.
 function syncTubFromPrograma(fecha,machine){
@@ -4398,6 +4716,7 @@ function processProgramaFile(file){
       { const fi=document.getElementById('programa-file-input'); if(fi) fi.value=''; }
       try{ progAutoFillContext(); }catch(e){}
       renderProgramaDia(true);
+      igsProgramar(1500);   // el programa nuevo: largo de sus piezas desde el IGS
     }catch(err){
       msg.textContent='⚠ No se pudo leer el archivo. Verifica que sea un .xlsx válido.';
       msg.style.color='var(--red)';
@@ -4522,9 +4841,11 @@ function renderProgramaTable(rec){
       const txt=(lam?progConsTextLam(x):progConsText(x))+(!lam&&x.auto?' · base':'');
       // Pieza que ya está en la base de medidas: se ve su largo; al marcar la OP como cortada el consumo se registra solo
       const bm=(!lam&&!x.has)?pzMedida(rec,rIdx):null;
-      const bmTip=bm?`Largo en la base de medidas${bm.origen==='igs'?' (medido del IGS en la plataforma Láser Tubo)':''}: ${f3(bm.largo)} cm. Al marcar la OP como cortada, el consumo se registra solo.`:'';
-      if(canCut) return `<td class="prog-cons-td pc-cons"><button type="button" class="prog-cons-btn ${x.has?'has':''}${bm?' known':''}" title="${x.has?'Editar el consumo real de esta OP'+(lam?': '+esc(txt):''):(lam?'Registrar el consumo real: hojas completas y recortes':(bm?esc(bmTip)+' Clic para cambiarla.':'Registrar el largo de la pieza'))}" onclick="programaOpenConsumo('${rec.fecha}','${rec.machine}',${rIdx})">${x.has?esc(txt):(bm?`📏 ${f3(bm.largo)} cm`:'＋ Registrar')}</button>${x.c.note&&!x.has?`<span class="prog-cons-note" title="Nota anterior del archivo">${esc(x.c.note)}</span>`:''}</td>`;
-      return `<td class="prog-cons-td pc-cons">${x.has?`<span class="prog-cons-ro">${esc(txt)}</span>`:(x.c.note?`<span class="prog-cons-note">${esc(x.c.note)}</span>`:(bm?`<span class="prog-cons-note" title="${esc(bmTip)}">📏 ${f3(bm.largo)} cm (${bm.origen==='igs'?'IGS':'base'})</span>`:''))}</td>`;
+      const bmTip=bm?`Largo en la base de medidas${bm.origen==='igs'?' (medido del IGS)':''}: ${f3(bm.largo)} cm. Al marcar la OP como cortada, el consumo se registra solo.`:'';
+      // sin largo: si su IGS falta en la carpeta central (o hay que revisarlo), se dice cuál
+      const igsAv=(!lam&&!x.has&&!bm)?igsAvisoHtml(rec,rIdx):'';
+      if(canCut) return `<td class="prog-cons-td pc-cons"><button type="button" class="prog-cons-btn ${x.has?'has':''}${bm?' known':''}" title="${x.has?'Editar el consumo real de esta OP'+(lam?': '+esc(txt):''):(lam?'Registrar el consumo real: hojas completas y recortes':(bm?esc(bmTip)+' Clic para cambiarla.':'Registrar el largo de la pieza'))}" onclick="programaOpenConsumo('${rec.fecha}','${rec.machine}',${rIdx})">${x.has?esc(txt):(bm?`📏 ${f3(bm.largo)} cm`:'＋ Registrar')}</button>${x.c.note&&!x.has?`<span class="prog-cons-note" title="Nota anterior del archivo">${esc(x.c.note)}</span>`:''}${igsAv}</td>`;
+      return `<td class="prog-cons-td pc-cons">${x.has?`<span class="prog-cons-ro">${esc(txt)}</span>`:(x.c.note?`<span class="prog-cons-note">${esc(x.c.note)}</span>`:(bm?`<span class="prog-cons-note" title="${esc(bmTip)}">📏 ${f3(bm.largo)} cm (${bm.origen==='igs'?'IGS':'base'})</span>`:''))}${igsAv}</td>`;
     }
     if(c.k==='com'){
       const cm=progComGet(rec,rIdx), canCom=progCanComentar(rec);
@@ -5012,6 +5333,7 @@ function renderProgramaDia(force){
       <div class="programa-meta">
         ${ic('activity',12)}${machine} · ${rec.fecha} ${(progSub!=='sig'&&rec.fecha!==fecha)?`<span title="Este programa se mantiene vigente hasta que se suba otro que lo sustituya" style="font-size:10px;font-weight:600;padding:2px 8px;border-radius:9px;background:rgba(74,158,255,.12);color:var(--blue)">Vigente · cargado el ${dayLabel(rec.fecha)}</span>`:''}<span style="color:var(--text3);font-family:'IBM Plex Mono',monospace;font-size:11px">(hoja: "${rec.sheetName}")</span>
         <span id="programa-progress" style="font-weight:600;color:var(--text)"></span>
+        ${(progIsTubRec(rec)&&currentUser&&currentUser.role!=='operador')?`<span id="programa-igs" class="prog-igs" data-fecha="${rec.fecha}" data-machine="${machine}">${igsResumenHtml(rec)}</span>`:''}
         <span style="margin-left:auto">Subido por ${rec.uploadedByName} — ${hhmm}</span>
         <span id="programa-obs-msg" style="color:var(--green);font-weight:600"></span>
         ${canFinalizarPrograma()?`<button class="btn" style="font-size:11px;padding:5px 10px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);display:inline-flex;align-items:center;gap:5px" onclick="progMoverDlg('${rec.fecha}','${machine}')" title="Cambia la fecha de este programa (por ejemplo, si se subió en la pestaña equivocada)">Mover fecha</button>`:''}
@@ -6687,6 +7009,7 @@ function refreshRegistroAfterCloud(){
 function onCloudLoaded(hasError){
   try{ renderAll(); }catch(e){ console.warn('onCloudLoaded: renderAll', e); }
   try{ refreshRegistroAfterCloud(); }catch(e){ console.warn('onCloudLoaded: refreshRegistro', e); }
+  igsProgramar(5000);   // largo de las piezas de GW1/GW2 que aún no lo tienen, leído de su IGS
   _defaultPending=false;   // la predeterminada solo se espera hasta la primera sincronización
   setTimeout(rosterMigration, 900);
   cloudConnected=true;
