@@ -1136,6 +1136,8 @@ a.nav-item,a.nav-item-mini{text-decoration:none}
 #page-dashboard:fullscreen .dash-split .hh-leg{display:block;font-size:9.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #page-dashboard:fullscreen .dash-split .hh-leg-l{vertical-align:middle;margin-right:5px}
 #page-dashboard:fullscreen .dash-split .hh-como{display:none}
+/* Liga del tablero de Pantallas (2026-12-16): solo el tablero del centro, sin barra de botones */
+body.modo-liga #page-dashboard>.topbar{display:none!important}
 </style>
 </head>
 <body>
@@ -2290,8 +2292,89 @@ const SK_USERS='oee_users_v1', SK_CURRENT_USER='oee_current_user_v1', SK_CHECKLI
 const SK_AUTH='oee_auth_v1', LEGACY_TOKEN='legacy';
 let authToken=null, _loginAt=0;
 try{ authToken=localStorage.getItem(SK_AUTH)||null; }catch(e){ authToken=null; }
-function setAuthToken(t){ authToken=t||null; try{ if(t) localStorage.setItem(SK_AUTH,t); else localStorage.removeItem(SK_AUTH); }catch(e){} }
+function setAuthToken(t){ if(MODO_LIGA){ authToken=t||null; return; }   // la liga nunca se guarda como sesión de este equipo
+  authToken=t||null; try{ if(t) localStorage.setItem(SK_AUTH,t); else localStorage.removeItem(SK_AUTH); }catch(e){} }
 function clearSession(){ setAuthToken(null); localStorage.removeItem(SK_CURRENT_USER); }
+
+// ── LIGA DEL TABLERO DE PANTALLAS (2026-12-16, Luis Romo / Ingeniería) ──
+// Dentro de https://lineaitalia-pantallas.web.app esta página recibe la llave de la liga de cada jefe
+// ({lineaitaliaLlave}), el Apps Script la valida con Ingeniería y entrega un token de SOLO CONSULTA (30 min).
+// En modo liga: solo el Dashboard del centro de ?pantalla=…, en pantalla completa, sin menú, sin capturar
+// y sin poder salir de ahí. La sesión de liga vive solo en esta pestaña (sessionStorage), nunca en la
+// sesión normal del equipo. Cada 3 s se le avisa al tablero cómo va ({lineaitaliaSesion}).
+const ORIGEN_TABLERO='https://lineaitalia-pantallas.web.app';
+const EN_TABLERO=(()=>{ try{ return window.self!==window.top; }catch(e){ return true; } })();
+const SK_LIGA='oee_liga_v1', LIGA_RENOVAR_MS=10*60000, LIGA_RE=/^[A-Za-z0-9_-]{20,80}$/;
+var MODO_LIGA=false;   // var: se consulta desde funciones que pueden correr antes de esta línea
+var _liga={llave:null,enviando:false,error:null};
+function ligaGuardar(){ try{ sessionStorage.setItem(SK_LIGA,JSON.stringify({llave:_liga.llave,token:authToken,user:currentUser})); }catch(e){} }
+function ligaVenceToken(t){ const v=Number(String(t||'').split('.')[1]); return isFinite(v)?v:0; }
+// Recarga de la página (versión nueva de la app): se vuelve a entrar con la liga de esta pestaña sin esperar al tablero
+function ligaRestaurar(){
+  if(!EN_TABLERO) return false;
+  let s=null; try{ s=JSON.parse(sessionStorage.getItem(SK_LIGA)); }catch(e){ s=null; }
+  if(!s||!s.llave||!LIGA_RE.test(s.llave)||!s.user) return false;
+  _liga.llave=s.llave;
+  if(s.token && ligaVenceToken(s.token)>Date.now()+60000){ ligaIniciar(s.user,s.token); return true; }
+  ligaEntrar(s.llave,false); return false;
+}
+function ligaIniciar(user,token){
+  MODO_LIGA=true; authToken=token;
+  document.body.classList.add('modo-liga');
+  currentUser={id:user.id,name:user.name,username:'',role:'lider',cts:[],permissions:defaultPermissions('lider'),captura:[],liga:true};
+  ligaGuardar();
+  _loginAt=Date.now();
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('loading-overlay').style.display='flex';
+  onLoginSuccess(false);
+  setTimeout(()=>{
+    oeeAbrirPantallaPorURL();
+    // Sin ?pantalla=… también se queda en el Dashboard en pantalla completa (nunca con el menú)
+    const pg=document.getElementById('page-dashboard');
+    if(pg && !pg.classList.contains('fs-sim')){ navigate('dashboard',document.querySelector(`.nav-item[onclick*="navigate('dashboard'"]`)); dashFsSimEntrar(); }
+    ligaAvisar();
+  },300);
+}
+// Pide (o renueva) el token de liga. renovar=true: ya está dentro y solo se cambia el token.
+function ligaEntrar(llave,renovar){
+  if(_liga.enviando) return;
+  _liga.enviando=true; _liga.error=null; ligaAvisar();
+  gasRequest({action:'liga',llave},
+    (data)=>{
+      _liga.enviando=false;
+      if(!data||!data.token||!data.user){ _liga.error='Respuesta inesperada del servidor de OEE.'; ligaAvisar(); return; }
+      _liga.llave=llave;
+      if(MODO_LIGA){ authToken=data.token; ligaGuardar(); }
+      else if(!currentUser) ligaIniciar(data.user,data.token);
+      ligaAvisar();
+    },
+    (err,auth)=>{
+      _liga.enviando=false;
+      const m=String(err||''), rechazada=auth==='liga';
+      _liga.error=m==='Network error'?'Sin conexión con el servidor de OEE · se intenta de nuevo':m;
+      ligaAvisar();
+      if(rechazada && MODO_LIGA) ligaSalir(m);   // Ingeniería quitó la liga: se cierra la pantalla
+    });
+}
+function ligaSalir(msg){
+  try{ sessionStorage.removeItem(SK_LIGA); sessionStorage.setItem('oee_login_msg',msg||'Esta liga ya no es válida.'); }catch(e){}
+  _skipUnloadWarn=true; location.reload();
+}
+function ligaAvisar(){
+  if(!EN_TABLERO) return;
+  const pg=document.getElementById('page-dashboard');
+  try{ window.parent.postMessage({lineaitaliaSesion:{conectado:!!currentUser, enviando:_liga.enviando, error:_liga.error,
+    liga:MODO_LIGA, pantalla:!!(pg&&pg.classList.contains('fs-sim'))}}, ORIGEN_TABLERO); }catch(e){}
+}
+window.addEventListener('message',e=>{
+  const ll=e.data&&e.data.lineaitaliaLlave;
+  if(!EN_TABLERO||e.origin!==ORIGEN_TABLERO||e.source!==window.parent||typeof ll!=='string'||!LIGA_RE.test(ll)) return;
+  if(currentUser&&!MODO_LIGA) return;            // ya hay una cuenta normal abierta en este equipo: se respeta
+  if(MODO_LIGA&&ll===_liga.llave) return;        // ya está dentro con esta misma liga
+  ligaEntrar(ll,MODO_LIGA);
+});
+if(EN_TABLERO) setInterval(ligaAvisar,3000);
+setInterval(()=>{ if(MODO_LIGA&&_liga.llave) ligaEntrar(_liga.llave,true); },LIGA_RENOVAR_MS);
 
 // ── Persistencia local ──
 function loadUsers(){
@@ -2392,6 +2475,7 @@ function initAuth(){
   loadUsers();
   loadChecklistRecordsLS();
   loadProgramaDiaLS();
+  if(ligaRestaurar()) return;   // pestaña del tablero de Pantallas que ya había entrado con liga
   const stored=getStoredCurrentUser();
   if(stored && authToken){
     // Sesión de este equipo con su token — entra rápido, sin esperar a la nube.
@@ -2469,6 +2553,7 @@ function completeLogin(user, token){
   setTimeout(oeeAbrirPantallaPorURL,300);   // ?pantalla=… también al entrar con usuario y contraseña
 }
 function logout(){
+  if(MODO_LIGA) return;   // la pantalla de liga no se cierra desde aquí (la quita Ingeniería)
   if(hasUnsavedManual() && !confirm('Tienes datos capturados SIN GUARDAR en Registrar turno.\n\nSe conservan como borrador en este equipo, pero NO están registrados todavía.\n\n¿Salir de todos modos?')) return;
   _skipUnloadWarn=true;
   try{ flushEverythingNow(); }catch(e){}   // lo que se estaba capturando se guarda antes de salir
@@ -2479,6 +2564,7 @@ function logout(){
 // capturado sigue en este equipo (borradores y cola de envío) y se sube al volver a entrar.
 let _sessionExpiring=false;
 function sessionExpired(msg){
+  if(MODO_LIGA){ if(_liga.llave) ligaEntrar(_liga.llave,true); return; }   // token de liga vencido: se pide otro con la misma liga
   if(_sessionExpiring || !currentUser) return;
   // Recién se entró y el servidor ya la rechaza: se avisa en vez de recargar en bucle.
   if(Date.now()-_loginAt<60000){ showCloudStatus('⚠ '+msg,'err'); return; }
@@ -5911,6 +5997,7 @@ function outboxProgramar(){
 }
 function outboxFailedCount(){ return Object.values(_outbox).filter(e=>(e.srvErr||0)>5).length; }
 function outboxAdd(action,sheet,id,record){
+  if(MODO_LIGA) return null;   // la liga no captura: no se encola nada
   if(id===undefined||id===null||id==='') return null;
   const json=record?JSON.stringify(record):'';
   if(json.length>250000) return null;             // solo registros descomunales no se encolan
@@ -5978,7 +6065,7 @@ function gasAtender(data,onSuccess,onError){
     // Sesión rechazada: se pide entrar de nuevo. Para la cola de envío cuenta como "sin red": lo
     // pendiente se conserva y se sube después del nuevo inicio de sesión.
     if(data.auth==='sesion'){ sessionExpired(data.error); if(onError)onError('Network error'); return; }
-    if(onError)onError(data.error);
+    if(onError)onError(data.error,data.auth);   // auth:'liga' = Ingeniería rechazó la liga
   }else{if(onSuccess)onSuccess(data);}
 }
 // Petición grande por POST (el cuerpo no tiene el límite de ~11 KB de la dirección). Si el Apps Script aún no tiene
@@ -6019,9 +6106,11 @@ function gasRequest(params,onSuccess,onError){
   // disparan en el mismo milisegundo (ej. al subir el programa de GW1 y
   // GW2 casi al mismo tiempo) — Date.now() solo no alcanza para eso, por
   // eso se le agrega un contador incremental.
+  // Liga del tablero de Pantallas: solo consulta. Nada se manda a escribir (el servidor también lo rechaza).
+  if(MODO_LIGA && (GAS_WRITE_ACTIONS.indexOf(params.action)!==-1 || params.action==='setPassword')) return;
   const cbName='cb_'+Date.now()+'_'+(_gasReqCounter++);
-  // Cada petición lleva el token de la sesión (salvo ping y login): sin él, el servidor no lee ni escribe nada.
-  const p=(authToken && params.action!=='ping' && params.action!=='login')?{...params,t:authToken}:params;
+  // Cada petición lleva el token de la sesión (salvo ping, login y liga): sin él, el servidor no lee ni escribe nada.
+  const p=(authToken && params.action!=='ping' && params.action!=='login' && params.action!=='liga')?{...params,t:authToken}:params;
   const url=getGasUrl()+'?'+Object.entries({...p,callback:cbName}).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
   // Google rechaza las direcciones de más de ~11 KB (medido el 2026-11-19: 11 KB pasa, 12 KB falla como «sin red»).
   // Un registro grande (p. ej. un programa de GW2 con muchos cortes) se quedaba para siempre «en espera de red»:
@@ -11391,6 +11480,7 @@ function navigate(page,el){
   // Si la página ya no existe (p. ej. Mantenimiento, que se retiró), no se hace nada:
   // antes de esta guarda se ocultaban todas las páginas y la pantalla quedaba en blanco.
   if(!document.getElementById('page-'+page)) return;
+  if(MODO_LIGA && page!=='dashboard') return;   // la liga solo ve el Dashboard
   if(currentUser){
     const perms=currentUser.permissions||defaultPermissions(currentUser.role);
     if(!permAllows(perms,page)) return;
@@ -12206,7 +12296,7 @@ function dashFsSimEntrar(){
     const req=pg.requestFullscreen||pg.webkitRequestFullscreen; if(req) try{ const p=req.call(pg); if(p&&p.catch) p.catch(()=>{}); }catch(e){} };
   ['pointerdown','keydown'].forEach(t=>document.addEventListener(t,real,{capture:true,once:true}));
 }
-function dashFsSimSalir(){ const pg=document.getElementById('page-dashboard'); if(pg) pg.classList.remove('fs-sim'); applyDashFsZoom(); dashFsLabel(); }
+function dashFsSimSalir(){ if(MODO_LIGA) return; const pg=document.getElementById('page-dashboard'); if(pg) pg.classList.remove('fs-sim'); applyDashFsZoom(); dashFsLabel(); }
 function dashFsLabel(){ const label=document.getElementById('btn-fullscreen-label'), pg=document.getElementById('page-dashboard');
   if(label) label.textContent=(document.fullscreenElement||(pg&&pg.classList.contains('fs-sim')))?'Salir de pantalla completa':'Pantalla completa'; }
 function toggleDashboardFullscreen(){
