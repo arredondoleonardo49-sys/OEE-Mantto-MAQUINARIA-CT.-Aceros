@@ -14,9 +14,19 @@
  *   ?action=ping[&detail=1]                            -> prueba de conexión (versión, build y resumen)
  *   ?action=login&username=...&password=...            -> verifica la cuenta y entrega el token de sesión
  *   ?action=setPassword&id=...&password=...            -> cambia la contraseña de una cuenta (administrador de cuentas)
+ *   ?action=liga&llave=...                             -> liga del tablero de Pantallas: token de SOLO CONSULTA (30 min)
  *
- *   Todas las acciones, salvo ping y login, llevan &t=TOKEN. Sin token válido
+ *   Todas las acciones, salvo ping, login y liga, llevan &t=TOKEN. Sin token válido
  *   no se lee ni se escribe nada (respuesta con auth:"sesion").
+ *
+ * ── LIGA DEL TABLERO DE PANTALLAS (2026-12-16, Luis Romo / Ingeniería) ──
+ *  • https://lineaitalia-pantallas.web.app le manda a la página su llave (liga personal de cada jefe).
+ *    Aquí se pregunta a la función validarLlave de Ingeniería si la llave sigue activa y, si sí,
+ *    se entrega un token de SOLO CONSULTA que vence en 30 min (la página lo renueva cada 10).
+ *  • Con ese token solo se permiten read y readAll: escribir, borrar o cambiar contraseñas se
+ *    rechaza AQUÍ, no solo en la página. No se crea ninguna cuenta en la hoja Usuarios.
+ *  • Si Ingeniería desactiva la liga, deja de funcionar en máximo 30 min.
+ *  • Usa UrlFetchApp: al guardar, Google pide UNA vez el permiso "Conectarse a un servicio externo".
  *
  * ── QUÉ CAMBIÓ EN ESTA VERSIÓN (login seguro, 2026-11-03) ──
  *  • Las contraseñas ya no salen del servidor: la hoja Usuarios se entrega sin
@@ -70,7 +80,7 @@
 // (no cambiarlo salvo que cambie el protocolo; si no, la app avisa "backend desactualizado").
 const SCRIPT_VERSION = '2026-11-03a';
 // Identifica ESTE código (sirve para confirmar con ?action=ping que ya se actualizó).
-const BUILD = '2026-11-19a-post';
+const BUILD = '2026-12-16a-liga';
 
 const LECTURA_MAX_FILAS = 3000;   // tope de filas (las más recientes) por lectura
 const ESPERA_BLOQUEO_MS = 20000;  // cuánto espera una escritura si hay otra en curso
@@ -167,6 +177,7 @@ function handleRequest(params) {
   secreto_();   // antes de cualquier candado: la clave se crea una sola vez y con su propio candado
 
   if (action === 'login') return iniciarSesion_(params.username, params.password);
+  if (action === 'liga') return entrarConLiga_(params.llave);   // tablero de Pantallas (solo consulta)
 
   // Todo lo demás requiere una sesión válida.
   const sesion = validarSesion_(params.t);
@@ -176,6 +187,10 @@ function handleRequest(params) {
 }
 
 function atenderAccion_(action, params, sesion) {
+  // Sesión de liga: SOLO consulta, revisado aquí en el servidor.
+  if (sesion.liga && action !== 'read' && action !== 'readAll') {
+    throw errorSesion_('La liga del tablero de Pantallas solo permite consultar.', 'permiso');
+  }
   if (action === 'setPassword') {
     exigirAdminCuentas_(sesion);
     const pw = String(params.password === undefined || params.password === null ? '' : params.password);
@@ -356,12 +371,70 @@ function validarSesion_(token) {
   let id;
   try { id = Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0] + '==='.slice((p[0].length + 3) % 4))).getDataAsString(); }
   catch (e) { throw errorSesion_('La sesión no es válida. Vuelve a iniciar sesión.', 'sesion'); }
+  // Token de liga (lo firmó entrarConLiga_ con la misma clave secreta): solo consulta, sin cuenta en Usuarios.
+  if (p[2] === LIGA_MARCA && id.indexOf('liga:') === 0) return { id: id, rol: 'liga', permisos: {}, liga: true };
   let c = mapaCuentas_(false)[id];
   if (!c || c.pv !== p[2]) c = mapaCuentas_(true)[id];   // caché vieja: se confirma contra la hoja
   if (!c || !c.activa || c.pv !== p[2]) throw errorSesion_('Tu cuenta cambió (contraseña o baja). Vuelve a iniciar sesión.', 'sesion');
   const s = { id: id, rol: c.rol, permisos: c.permisos };
   if (vence - Date.now() < (TOKEN_DIAS - TOKEN_RENOVAR_DIAS) * 86400000) s.renovado = firmarToken_(id, c.pv);
   return s;
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  LIGA DEL TABLERO DE PANTALLAS (2026-12-16)
+//  Las ligas las crea y las quita Ingeniería (https://lineaitalia-pantallas.web.app/llaves.html).
+//  Aquí solo se pregunta si la llave sigue activa y se entrega un token corto de SOLO CONSULTA.
+// ══════════════════════════════════════════════════════════════════
+
+const LIGA_VALIDAR_URL = 'https://us-central1-produccion-lineaitalia.cloudfunctions.net/validarLlave';
+const LIGA_MARCA = 'liga';          // va en el lugar de la huella de contraseña: así se distingue de un token normal
+const LIGA_TOKEN_MIN = 30;          // vigencia del token de liga (la página lo renueva cada 10 min)
+const LIGA_CACHE_SEG = 300;         // una liga válida no se vuelve a preguntar en 5 min (3 recuadros = 1 consulta)
+const LIGA_NO_CACHE_SEG = 60;       // una liga rechazada tampoco, durante 1 min
+
+function entrarConLiga_(llave) {
+  llave = String(llave || '');
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(llave)) throw errorSesion_('La liga no está completa.', 'liga');
+  const huella = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, llave, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+  const nombre = validarLlaveRemota_(llave, huella);
+  const id = 'liga:' + huella.slice(0, 16);
+  const base = [b64_(Utilities.newBlob(id).getBytes()), Date.now() + LIGA_TOKEN_MIN * 60000, LIGA_MARCA].join('.');
+  const token = base + '.' + b64_(Utilities.computeHmacSha256Signature(Utilities.newBlob(base).getBytes(), Utilities.newBlob(secreto_()).getBytes()));
+  return {
+    ok: true, token: token, vence: LIGA_TOKEN_MIN * 60,
+    user: { id: id, name: '🔗 ' + nombre + ' (liga)', username: '', role: 'lider', cts: '[]', active: true, liga: true }
+  };
+}
+
+// Pregunta a la función validarLlave (Ingeniería) si la llave sigue activa. Devuelve el nombre de la liga.
+function validarLlaveRemota_(llave, huella) {
+  const cache = CacheService.getScriptCache(), kOk = 'liga_ok_' + huella.slice(0, 40), kNo = 'liga_no_' + huella.slice(0, 40);
+  const ok = cache.get(kOk); if (ok) return ok;
+  const no = cache.get(kNo); if (no) throw errorSesion_(no, 'liga');
+  let r;
+  try {
+    r = UrlFetchApp.fetch(LIGA_VALIDAR_URL, {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ data: { llave: llave } })
+    });
+  } catch (e) {
+    throw new Error('No se pudo validar la liga (sin conexión con Ingeniería). Se intenta de nuevo en un momento.');
+  }
+  let j = null; try { j = JSON.parse(r.getContentText()); } catch (e) { j = null; }
+  if (r.getResponseCode() === 200 && j && j.result && j.result.valida === true) {
+    const nombre = String(j.result.nombre || 'Liga').slice(0, 60);
+    cache.put(kOk, nombre, LIGA_CACHE_SEG);
+    return nombre;
+  }
+  const st = j && j.error && j.error.status;
+  if (st === 'PERMISSION_DENIED' || st === 'INVALID_ARGUMENT') {
+    const msg = String((j.error && j.error.message) || 'Esta liga ya no es válida.');
+    cache.put(kNo, msg, LIGA_NO_CACHE_SEG);
+    throw errorSesion_(msg, 'liga');
+  }
+  throw new Error('No se pudo validar la liga (Ingeniería respondió ' + r.getResponseCode() + '). Se intenta de nuevo en un momento.');
 }
 
 // Crear, editar o borrar cuentas: Ingeniero (salvo que se le quite el permiso) o Líder con el permiso «Usuarios».
