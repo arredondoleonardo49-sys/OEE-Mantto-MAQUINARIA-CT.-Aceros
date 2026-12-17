@@ -80,7 +80,7 @@
 // (no cambiarlo salvo que cambie el protocolo; si no, la app avisa "backend desactualizado").
 const SCRIPT_VERSION = '2026-11-03a';
 // Identifica ESTE código (sirve para confirmar con ?action=ping que ya se actualizó).
-const BUILD = '2026-12-16a-liga';
+const BUILD = '2026-12-16b-liga';
 
 const LECTURA_MAX_FILAS = 3000;   // tope de filas (las más recientes) por lectura
 const ESPERA_BLOQUEO_MS = 20000;  // cuánto espera una escritura si hay otra en curso
@@ -206,7 +206,7 @@ function atenderAccion_(action, params, sesion) {
     const results = {};
     names.forEach(function (name) {
       try {
-        results[name] = leerHoja(name, params.since);
+        results[name] = leerParaSesion_(name, params.since, sesion);
       } catch (err) {
         results[name] = { __error: String(err && err.message ? err.message : err) };
       }
@@ -218,7 +218,7 @@ function atenderAccion_(action, params, sesion) {
   if (!sheetName) throw new Error('Falta el parámetro "sheet"');
   if (sheetName === 'Usuarios' && action !== 'read') exigirAdminCuentas_(sesion);
 
-  if (action === 'read')     return { rows: leerHoja(sheetName, params.since) };
+  if (action === 'read')     return { rows: leerParaSesion_(sheetName, params.since, sesion) };
   if (action === 'write')    { escribirFila(sheetName, parseJSON(params.data, {}), false); return { ok: true }; }
   if (action === 'upsert')   {
     const r = escribirFila(sheetName, parseJSON(params.data, {}), true, params.ifNewer === '1');
@@ -228,6 +228,14 @@ function atenderAccion_(action, params, sesion) {
   if (action === 'delete')   { borrarFila(sheetName, params.id); return { ok: true }; }
 
   throw new Error('Acción no reconocida: ' + action);
+}
+
+// Con liga, de las cuentas solo sale lo que usa el tablero (nombre, rol y centros): ni el usuario de acceso, ni permisos,
+// ni permisos de captura. Las sesiones normales reciben lo mismo de siempre.
+function leerParaSesion_(name, since, sesion) {
+  const rows = leerHoja(name, since);
+  if (!sesion.liga || name !== 'Usuarios') return rows;
+  return rows.map(function (c) { return { id: c.id, name: c.name, role: rolDe_(c), cts: c.cts, active: c.active, updatedAt: c.updatedAt }; });
 }
 
 function parseJSON(text, vacio) {
